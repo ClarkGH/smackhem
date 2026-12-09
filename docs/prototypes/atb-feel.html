@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smackhem ATB Feel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0c1018;
+  --surface: #131a26;
+  --surface-2: #1a2333;
+  --line: #2a3548;
+  --fg: #e6ecf5;
+  --muted: #93a1b8;
+  --accent: #7fb2ff;
+  --party: #7fb2ff;
+  --enemy: #ff8a7a;
+  --queued: #ffcc66;
+  --menu: #e6ecf5;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; padding: 24px 16px 48px; }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 24px; }
+header h1 { font-family: var(--font-display); font-size: 1.9rem; margin: 0 0 6px; }
+header p { margin: 0 0 6px; color: var(--muted); max-width: 80ch; }
+code, kbd { font-family: var(--font-num); font-size: 0.9em; }
+kbd { background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.screens { display: grid; gap: 10px; }
+canvas { display: block; width: 100%; background: #000; border-radius: 8px; outline: none; }
+canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.85rem; color: var(--muted); }
+.swatch { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.rail { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 14px; max-height: 92vh; overflow-y: auto; }
+.rail h2 { font-family: var(--font-display); font-size: 1rem; margin: 0; letter-spacing: 0.02em; }
+.group { display: grid; gap: 6px; }
+.group > .label { color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.06em; }
+label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.row { display: flex; justify-content: space-between; gap: 8px; font-family: var(--font-num); font-size: 0.85rem; }
+button { font: inherit; font-size: 0.85rem; background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button[aria-pressed=true] { border-color: var(--accent); background: #22314a; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.keys { color: var(--muted); font-size: 0.88rem; margin: 0; }
+.below { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+@media (max-width: 900px) { .below { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
+.card h2 { font-family: var(--font-display); font-size: 1.05rem; margin: 0 0 8px; }
+.card ul, .card ol { margin: 0; padding-left: 20px; }
+.card li { margin: 4px 0; }
+table { width: 100%; border-collapse: collapse; font-family: var(--font-num); font-size: 0.85rem; }
+th, td { text-align: right; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 500; }
+.verdict { margin: 10px 0 0; font-size: 0.92rem; }
+.verdict strong { color: var(--queued); }
+#log { list-style: none; padding: 0; margin: 12px 0 0; max-height: 260px; overflow-y: auto; font-family: var(--font-num); font-size: 0.82rem; color: var(--muted); }
+#log li:first-child { color: var(--fg); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ATB feel</h1>
+    <p>Does a fight stay "active", or collapse into strict turn order? <strong>Active (engine today)</strong> follows <code>battleSystem.ts</code>: one phase for the whole fight, so an open menu and every run-up block everyone else. <strong>Real Active</strong> moves the menu out of the phase: enemies act while you choose, and one action still plays at a time, like Chrono Trigger and FF6.</p>
+    <p>Defaults are the engine's: a 3 s fill, a 1 s beat, 0.33 s runs (2.6 units at 8/s), everyone starting full, Circle against the debug crowd. Every number is a knob, not a decision.</p>
+  </header>
+
+  <div class="main">
+    <div class="screens">
+      <canvas id="stage" width="800" height="420" tabindex="0" aria-label="Battle. Click to focus, then use the keyboard."></canvas>
+      <canvas id="timeline" width="800" height="200" aria-label="Timeline of the last 20 seconds"></canvas>
+      <div class="legend" aria-hidden="true">
+        <span><span class="swatch" style="background: var(--party)"></span>Party acting</span>
+        <span><span class="swatch" style="background: var(--enemy)"></span>Enemy acting</span>
+        <span><span class="swatch" style="background: var(--menu)"></span>Menu open</span>
+        <span><span class="swatch" style="background: var(--queued)"></span>Full, stuck in line</span>
+        <span><span class="swatch" style="background: #3a4558"></span>Filling</span>
+      </div>
+    </div>
+
+    <aside class="rail">
+      <h2>Knobs</h2>
+      <p class="keys"><kbd>←</kbd><kbd>→</kbd> target · <kbd>Space</kbd>/<kbd>Enter</kbd> confirm, or skip the animation playing · <kbd>P</kbd> pause</p>
+      <div class="group">
+        <span class="label">Mode</span>
+        <label><input type="radio" name="mode" value="wait"> Wait (engine default)</label>
+        <label><input type="radio" name="mode" value="active" checked> Active (engine today)</label>
+        <label><input type="radio" name="mode" value="real"> Real Active</label>
+      </div>
+      <div class="group">
+        <span class="label">Fight</span>
+        <div class="row"><span>Party</span><span class="buttons" id="partySize"></span></div>
+        <div class="row"><span>Enemies</span><span class="buttons" id="enemySize"></span></div>
+        <span class="label">Starting gauges</span>
+        <label><input type="radio" name="start" value="full" checked> Full, party first (engine)</label>
+        <label><input type="radio" name="start" value="random"> Random</label>
+        <label><input type="radio" name="start" value="empty"> Empty</label>
+      </div>
+      <div class="group">
+        <span class="label">Timing</span>
+        <div class="row"><span>Fill, speed 1 (s)</span><span id="fillOut"></span></div>
+        <input type="range" id="fill" min="1" max="8" step="0.25" value="3">
+        <div class="row"><span>Run each way (s)</span><span id="runOut"></span></div>
+        <input type="range" id="run" min="0" max="1.5" step="0.01" value="0.33">
+        <div class="row"><span>Beat (s)</span><span id="beatOut"></span></div>
+        <input type="range" id="beat" min="0" max="2" step="0.05" value="1">
+        <label><input type="checkbox" id="freezeActing"> Freeze gauges during actions</label>
+      </div>
+      <div class="group">
+        <span class="label">Speed stat</span>
+        <div id="speeds" class="group"></div>
+        <div class="buttons">
+          <button id="randomSpeeds" type="button">Randomize</button>
+          <button id="evenSpeeds" type="button">All 1.0</button>
+        </div>
+        <p class="keys">Applies from the next fight.</p>
+      </div>
+      <div class="group">
+        <span class="label">Targets</span>
+        <label><input type="checkbox" id="retarget"> Retarget when the target is down</label>
+        <label><input type="radio" name="aim" value="first" checked> Enemies hit the first standing (engine)</label>
+        <label><input type="radio" name="aim" value="random"> Enemies hit anyone standing</label>
+      </div>
+      <div class="group">
+        <span class="label">Party</span>
+        <label><input type="checkbox" id="auto" checked> Auto-play the party</label>
+        <div class="row"><span>Thinking time (s)</span><span id="thinkOut"></span></div>
+        <input type="range" id="think" min="0" max="8" step="0.25" value="2">
+        <p class="keys">You can still confirm sooner yourself.</p>
+      </div>
+      <div class="group">
+        <span class="label">Sim</span>
+        <div class="buttons" id="simSpeed"></div>
+        <label><input type="checkbox" id="autoRestart" checked> Restart when a fight ends</label>
+        <div class="buttons">
+          <button id="pause" type="button">Pause</button>
+          <button id="reset" type="button">New fight</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="below">
+    <section class="card">
+      <h2>Things to try</h2>
+      <ol>
+        <li><strong>Just watch the default.</strong> Amber on the timeline is a full gauge stuck in line. Within a few seconds every bar is full, and the readout says the order is a fixed cycle. That's the collapse.</li>
+        <li><strong>Switch to Wait.</strong> Is it any different from Active today? If not, the mode setting isn't buying anything yet.</li>
+        <li><strong>Set one Evil Circle to speed 2.0.</strong> In Active today it barely acts more, because the line caps everyone. Now shorten the beat and runs until it does.</li>
+        <li><strong>Try 1 against 1.</strong> A turn is about 1.66 s and a refill is 3 s, so even a duel is a hair from collapsing.</li>
+        <li><strong>Real Active, auto-play off.</strong> Hold the menu open and count the hits you take while deciding. Does that feel like pressure or punishment?</li>
+        <li><strong>Real Active with three in the party.</strong> Menus queue up behind each other. Is that readable, or does the line need a "next up" cue?</li>
+        <li><strong>Two party members, same weak target.</strong> The second one turns back and wastes the turn (engine today). Turn on Retarget and compare.</li>
+        <li><strong>Random starting gauges.</strong> Does the first round still feel scripted?</li>
+        <li><strong>Freeze gauges during actions.</strong> It stops amber piling up, but is it still "active"?</li>
+      </ol>
+    </section>
+    <section class="card">
+      <h2>Readout (this fight)</h2>
+      <table>
+        <thead><tr><th>Who</th><th>Speed</th><th>Turns</th><th>Stuck full</th><th>In menu</th></tr></thead>
+        <tbody id="readout"></tbody>
+      </table>
+      <p class="verdict" id="verdict"></p>
+      <p class="verdict" id="menuHits"></p>
+      <ul id="log" aria-live="polite"></ul>
+    </section>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const DT = 1 / 60;
+const WINDOW = 20; // seconds the timeline shows
+const PARTY = [
+  { name: 'Circle', shape: 'circle', hp: 20, atk: 2 },
+  { name: 'Square', shape: 'square', hp: 22, atk: 2 },
+  { name: 'Triangle', shape: 'triangle', hp: 16, atk: 3 },
+];
+const ENEMY = { name: 'Evil Circle', shape: 'circle', hp: 10, atk: 2 };
+const LETTERS = ['A', 'B', 'C', 'D'];
+const COLORS = { party: '#7fb2ff', enemy: '#ff8a7a', queued: '#ffcc66', menu: '#e6ecf5', filling: '#3a4558' };
+
+const stage = document.getElementById('stage');
+const sctx = stage.getContext('2d');
+const timeline = document.getElementById('timeline');
+const tctx = timeline.getContext('2d');
+const $ = (id) => document.getElementById(id);
+
+// ---------- Knobs ----------
+const K = {
+  mode: 'active', partySize: 1, enemySize: 3, start: 'full',
+  fill: 3, run: 0.33, beat: 1, freezeActing: false,
+  speeds: { party: [1, 1, 1], enemy: [1, 1, 1, 1] },
+  retarget: false, aim: 'first', auto: true, think: 2,
+  simSpeed: 1, autoRestart: true, paused: false,
+};
+
+const bindRange = (id, key, fmt) => {
+  const el = $(id);
+  const out = $(`${id}Out`);
+  const read = () => { K[key] = Number(el.value); out.textContent = fmt(K[key]); };
+  el.addEventListener('input', read);
+  read();
+};
+bindRange('fill', 'fill', (v) => `${v.toFixed(2)} s`);
+bindRange('run', 'run', (v) => `${v.toFixed(2)} s`);
+bindRange('beat', 'beat', (v) => `${v.toFixed(2)} s`);
+bindRange('think', 'think', (v) => `${v.toFixed(2)} s`);
+
+const bindRadio = (name, key, onChange) => {
+  document.querySelectorAll(`input[name=${name}]`).forEach((el) => {
+    el.addEventListener('change', () => { if (el.checked) { K[key] = el.value; if (onChange) onChange(); } });
+  });
+};
+// A mode change mid-fight would leave the other mode's lines half-filled, so it starts a new fight
+bindRadio('mode', 'mode', () => newFight());
+bindRadio('start', 'start', () => newFight());
+bindRadio('aim', 'aim');
+
+['freezeActing', 'retarget', 'auto', 'autoRestart'].forEach((id) => {
+  $(id).addEventListener('change', () => { K[id] = $(id).checked; });
+});
+
+const segmented = (id, values, key, label, onChange) => {
+  const host = $(id);
+  values.forEach((v) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label(v);
+    b.addEventListener('click', () => {
+      K[key] = v;
+      host.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      if (onChange) onChange();
+    });
+    b.setAttribute('aria-pressed', String(K[key] === v));
+    host.appendChild(b);
+  });
+};
+segmented('partySize', [1, 2, 3], 'partySize', String, () => { buildSpeeds(); newFight(); });
+segmented('enemySize', [1, 2, 3, 4], 'enemySize', String, () => { buildSpeeds(); newFight(); });
+segmented('simSpeed', [0.5, 1, 2, 4], 'simSpeed', (v) => `${v}×`);
+
+const buildSpeeds = () => {
+  const host = $('speeds');
+  host.innerHTML = '';
+  const add = (side, i, name) => {
+    const wrap = document.createElement('div');
+    const row = document.createElement('div');
+    row.className = 'row';
+    const out = document.createElement('span');
+    row.append(Object.assign(document.createElement('span'), { textContent: name }), out);
+    const el = Object.assign(document.createElement('input'), { type: 'range', min: 0.5, max: 2, step: 0.1 });
+    el.value = K.speeds[side][i];
+    el.setAttribute('aria-label', `${name} speed`);
+    const read = () => { K.speeds[side][i] = Number(el.value); out.textContent = K.speeds[side][i].toFixed(1); };
+    el.addEventListener('input', read);
+    read();
+    wrap.append(row, el);
+    host.appendChild(wrap);
+  };
+  for (let i = 0; i < K.partySize; i += 1) add('party', i, PARTY[i].name);
+  for (let i = 0; i < K.enemySize; i += 1) add('enemy', i, `${ENEMY.name} ${LETTERS[i]}`);
+};
+$('randomSpeeds').addEventListener('click', () => {
+  ['party', 'enemy'].forEach((s) => { K.speeds[s] = K.speeds[s].map(() => Math.round((0.6 + Math.random() * 1.2) * 10) / 10); });
+  buildSpeeds();
+});
+$('evenSpeeds').addEventListener('click', () => {
+  ['party', 'enemy'].forEach((s) => { K.speeds[s] = K.speeds[s].map(() => 1); });
+  buildSpeeds();
+});
+$('pause').addEventListener('click', () => togglePause());
+$('reset').addEventListener('click', () => newFight());
+
+// ---------- The fight ----------
+let S;
+
+const isDown = (c) => !c || c.hp <= 0;
+const find = (id) => S.combatants.find((c) => c.id === id);
+const standing = (side) => S.combatants.filter((c) => c.side === side && !isDown(c));
+const opponents = (c) => standing(c.side === 'party' ? 'enemy' : 'party');
+
+const log = (text) => {
+  const li = document.createElement('li');
+  li.textContent = `${S.t.toFixed(2).padStart(6)}s  ${text}`;
+  const list = $('log');
+  list.prepend(li);
+  while (list.children.length > 120) list.lastChild.remove();
+};
+
+function newFight() {
+  const combatants = [];
+  for (let i = 0; i < K.partySize; i += 1) {
+    const p = PARTY[i];
+    combatants.push({ id: `p${i}`, side: 'party', name: p.name, shape: p.shape, hp: p.hp, maxHp: p.hp, atk: p.atk, speed: K.speeds.party[i], atb: 0, slot: i });
+  }
+  for (let i = 0; i < K.enemySize; i += 1) {
+    combatants.push({ id: `e${i}`, side: 'enemy', name: `${ENEMY.name} ${LETTERS[i]}`, shape: ENEMY.shape, hp: ENEMY.hp, maxHp: ENEMY.hp, atk: ENEMY.atk, speed: K.speeds.enemy[i], atb: 0, slot: i });
+  }
+  S = {
+    t: 0, combatants, outcome: 'ongoing', endedAt: 0,
+    readyQueue: [], partyQueue: [], stageQueue: [],
+    menu: null, stage: null, actions: [], menuHits: 0,
+    segs: {}, time: {}, turns: {},
+  };
+  combatants.forEach((c) => {
+    S.segs[c.id] = [];
+    S.time[c.id] = { filling: 0, queued: 0, menu: 0, stage: 0, down: 0 };
+    S.turns[c.id] = 0;
+    if (K.start === 'full') c.atb = 1;
+    else if (K.start === 'random') c.atb = Math.random();
+  });
+  $('log').innerHTML = '';
+  combatants.forEach((c) => { if (c.atb >= 1) onFull(c); });
+  log(`Fight starts: ${modeName()}`);
+  serve();
+}
+
+const modeName = () => ({ wait: 'Wait', active: 'Active (engine today)', real: 'Real Active' }[K.mode]);
+
+// Engine modes share one line. Real Active splits it: party members wait for the menu, everyone waits for the stage.
+function onFull(c) {
+  c.atb = 1;
+  if (K.mode !== 'real') S.readyQueue.push(c.id);
+  else if (c.side === 'party') S.partyQueue.push(c.id);
+  else S.stageQueue.push({ id: c.id, targetId: null });
+}
+
+function popStanding(queue) {
+  while (queue.length > 0) {
+    const entry = queue.shift();
+    const c = find(typeof entry === 'string' ? entry : entry.id);
+    if (!isDown(c)) return { c, entry };
+  }
+  return null;
+}
+
+const enemyTarget = (enemy) => {
+  const choices = opponents(enemy);
+  if (K.aim === 'first') return choices[0].id;
+  return choices[Math.floor(Math.random() * choices.length)].id;
+};
+
+function openMenu(c) {
+  S.menu = { actorId: c.id, targetId: standing('enemy')[0].id, autoAt: S.t + K.think };
+}
+
+function confirmMenu() {
+  const { actorId, targetId } = S.menu;
+  S.menu = null;
+  const actor = find(actorId);
+  if (K.mode === 'real') {
+    S.stageQueue.push({ id: actorId, targetId });
+    log(`${actor.name} picks ${find(targetId).name}, waits for the stage`);
+  } else {
+    startAction(actor, targetId);
+  }
+  serve();
+}
+
+function moveCursor(dir) {
+  const enemies = standing('enemy');
+  if (!S.menu || enemies.length === 0) return;
+  const i = enemies.findIndex((c) => c.id === S.menu.targetId);
+  S.menu.targetId = enemies[(i + dir + enemies.length) % enemies.length].id;
+}
+
+function startAction(actor, targetId) {
+  actor.atb = 0;
+  S.stage = { actorId: actor.id, targetId, kind: 'advancing', remaining: K.run, total: K.run };
+  S.actions.push(actor.id);
+  S.turns[actor.id] += 1;
+}
+
+// Starts whatever can start now. Engine modes: one turn at a time, the menu included. Real Active: menu and stage apart.
+function serve() {
+  if (S.outcome !== 'ongoing') return;
+  if (K.mode !== 'real') {
+    if (S.stage || S.menu) return;
+    const next = popStanding(S.readyQueue);
+    if (!next) return;
+    if (next.c.side === 'party') openMenu(next.c);
+    else startAction(next.c, enemyTarget(next.c));
+    return;
+  }
+  if (!S.menu) {
+    const next = popStanding(S.partyQueue);
+    if (next) openMenu(next.c);
+  }
+  if (!S.stage) {
+    const next = popStanding(S.stageQueue);
+    if (next) startAction(next.c, next.entry.targetId || enemyTarget(next.c));
+  }
+}
+
+function hit(actor, target) {
+  target.hp = Math.max(0, target.hp - actor.atk);
+  if (target.side === 'party' && S.menu) S.menuHits += 1;
+  log(`${actor.name} hits ${target.name} for ${actor.atk} (${target.hp}/${target.maxHp})`);
+  if (!isDown(target)) return;
+  target.atb = 0;
+  log(`${target.name} goes down`);
+  if (S.menu && S.menu.actorId === target.id) {
+    S.menu = null;
+    log(`${target.name}'s menu closes: downed mid-choice`);
+  } else if (S.menu && S.menu.targetId === target.id && standing('enemy').length > 0) {
+    moveCursor(1);
+    log('The cursor moves off the downed enemy');
+  }
+  if (standing('enemy').length === 0) S.outcome = 'won';
+  else if (standing('party').length === 0) S.outcome = 'lost';
+  if (S.outcome !== 'ongoing') {
+    S.menu = null;
+    S.endedAt = S.t;
+    log(S.outcome === 'won' ? 'The party wins' : 'The party is defeated');
+  }
+}
+
+function stepStage(dt, skip) {
+  const st = S.stage;
+  if (!st) return;
+  st.remaining = skip ? 0 : st.remaining - dt;
+  if (st.remaining > 0) return;
+  const actor = find(st.actorId);
+  if (st.kind === 'advancing') {
+    let target = find(st.targetId);
+    if (isDown(target) && K.retarget && opponents(actor).length > 0) {
+      target = opponents(actor)[0];
+      log(`${actor.name} switches to ${target.name}`);
+      st.targetId = target.id;
+    }
+    if (isDown(target)) {
+      log(`${actor.name}'s target is down: turns back, turn spent`);
+      Object.assign(st, { kind: 'returning', remaining: K.run, total: K.run });
+    } else {
+      hit(actor, target);
+      Object.assign(st, { kind: 'acting', remaining: K.beat, total: K.beat });
+    }
+  } else if (st.kind === 'acting') {
+    Object.assign(st, { kind: 'returning', remaining: K.run, total: K.run });
+  } else {
+    S.stage = null;
+    serve();
+  }
+}
+
+function fillGauges(dt) {
+  if (S.outcome !== 'ongoing') return;
+  if (K.mode === 'wait' && S.menu) return;
+  if (K.freezeActing && S.stage) return;
+  const actingId = S.stage ? S.stage.actorId : null;
+  S.combatants.forEach((c) => {
+    if (c.atb < 1 && c.id !== actingId && !isDown(c)) {
+      c.atb = Math.min(1, c.atb + (dt * c.speed) / K.fill);
+      if (c.atb === 1) onFull(c);
+    }
+  });
+}
+
+const statusOf = (c) => {
+  if (isDown(c)) return 'down';
+  if (S.stage && S.stage.actorId === c.id) return 'stage';
+  if (S.menu && S.menu.actorId === c.id) return 'menu';
+  return c.atb >= 1 ? 'queued' : 'filling';
+};
+
+function record(dt) {
+  S.combatants.forEach((c) => {
+    const kind = statusOf(c);
+    S.time[c.id][kind] += dt;
+    const segs = S.segs[c.id];
+    const last = segs[segs.length - 1];
+    if (last && last.kind === kind) last.end = S.t;
+    else segs.push({ kind, start: S.t - dt, end: S.t });
+    while (segs.length > 0 && segs[0].end < S.t - WINDOW - 1) segs.shift();
+  });
+}
+
+let pendingConfirm = false;
+let pendingSkip = false;
+
+function step(dt) {
+  S.t += dt;
+  // Gauges fill before anything else, like the engine's step
+  fillGauges(dt);
+  if (S.menu && (pendingConfirm || (K.auto && S.t >= S.menu.autoAt))) {
+    pendingConfirm = false;
+    confirmMenu();
+  }
+  stepStage(dt, pendingSkip);
+  pendingSkip = false;
+  pendingConfirm = false;
+  serve();
+  record(dt);
+  if (S.outcome !== 'ongoing' && !S.stage && K.autoRestart && S.t - S.endedAt > 2) newFight();
+}
+
+// ---------- Input ----------
+function togglePause() {
+  K.paused = !K.paused;
+  $('pause').textContent = K.paused ? 'Resume' : 'Pause';
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) return;
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    if (S.menu) pendingConfirm = true;
+    else pendingSkip = true;
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    moveCursor(-1);
+  } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    moveCursor(1);
+  } else if (e.key === 'p' || e.key === 'P') {
+    togglePause();
+  }
+});
+
+// ---------- Drawing ----------
+const homeOf = (c) => {
+  const count = c.side === 'party' ? K.partySize : K.enemySize;
+  const gap = 300 / count;
+  return { x: c.side === 'party' ? 150 : 650, y: 90 + gap * c.slot + gap / 2 - 20 };
+};
+
+function drawShape(ctx, shape, x, y, r, fill, stroke) {
+  ctx.beginPath();
+  if (shape === 'circle') ctx.arc(x, y, r, 0, Math.PI * 2);
+  else if (shape === 'square') ctx.rect(x - r, y - r, r * 2, r * 2);
+  else { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.85); ctx.lineTo(x - r, y + r * 0.85); ctx.closePath(); }
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+}
+
+function actorPosition(c) {
+  const home = homeOf(c);
+  const st = S.stage;
+  if (!st || st.actorId !== c.id) return home;
+  const target = find(st.targetId);
+  const th = homeOf(target);
+  const dir = c.side === 'party' ? -1 : 1;
+  const spot = { x: th.x + dir * 60, y: th.y };
+  const p = st.total > 0 ? 1 - st.remaining / st.total : 1;
+  if (st.kind === 'advancing') return { x: home.x + (spot.x - home.x) * p, y: home.y + (spot.y - home.y) * p };
+  if (st.kind === 'acting') return spot;
+  return { x: spot.x + (home.x - spot.x) * p, y: spot.y + (home.y - spot.y) * p };
+}
+
+function drawCombatant(c, now) {
+  const home = homeOf(c);
+  const color = COLORS[c.side];
+  const down = isDown(c);
+  const pos = actorPosition(c);
+  const onStage = S.stage && S.stage.actorId === c.id;
+  if (onStage) drawShape(sctx, c.shape, home.x, home.y, 18, null, '#2a3548');
+  drawShape(sctx, c.shape, pos.x, pos.y, 18, down ? '#2a3548' : (c.side === 'party' ? color : null), down ? null : color);
+  if (onStage && S.stage.kind === 'acting') {
+    sctx.fillStyle = '#fff';
+    sctx.font = '700 15px "Chakra Petch", sans-serif';
+    sctx.textAlign = 'center';
+    sctx.fillText('SMACK', pos.x, pos.y - 28);
+  }
+
+  const bx = c.side === 'party' ? 20 : 690;
+  const by = home.y - 22;
+  sctx.textAlign = 'left';
+  sctx.fillStyle = down ? '#5b6880' : '#e6ecf5';
+  sctx.font = '600 12px "IBM Plex Sans", sans-serif';
+  sctx.fillText(c.name, bx, by);
+  sctx.font = '500 11px "IBM Plex Mono", monospace';
+  sctx.fillStyle = '#93a1b8';
+  sctx.fillText(`HP ${c.hp}/${c.maxHp}  ×${c.speed.toFixed(1)}`, bx, by + 15);
+  sctx.fillStyle = '#1a2333';
+  sctx.fillRect(bx, by + 21, 90, 8);
+  const status = statusOf(c);
+  let barColor = '#93a1b8';
+  if (status === 'queued') barColor = (Math.floor(now * 4) % 2) ? COLORS.queued : '#c99a3d';
+  else if (status === 'menu') barColor = COLORS.menu;
+  sctx.fillStyle = barColor;
+  sctx.fillRect(bx, by + 21, 90 * c.atb, 8);
+  sctx.fillStyle = '#93a1b8';
+  const label = { filling: '', queued: 'in line', menu: 'choosing', stage: 'acting', down: 'down' }[status];
+  sctx.fillText(label, bx, by + 42);
+}
+
+function drawStage(now) {
+  sctx.clearRect(0, 0, stage.width, stage.height);
+  sctx.fillStyle = '#000';
+  sctx.fillRect(0, 0, stage.width, stage.height);
+
+  sctx.textAlign = 'center';
+  sctx.font = '700 16px "Chakra Petch", sans-serif';
+  sctx.fillStyle = '#e6ecf5';
+  sctx.fillText(modeName() + (K.paused ? '  (paused)' : ''), 400, 26);
+  sctx.font = '500 12px "IBM Plex Mono", monospace';
+  sctx.fillStyle = '#93a1b8';
+  const names = (q) => q.map((e) => find(typeof e === 'string' ? e : e.id)).filter((c) => !isDown(c)).map((c) => c.name).join(' → ') || '(empty)';
+  if (K.mode === 'real') {
+    sctx.fillText(`Stage line: ${names(S.stageQueue)}`, 400, 46);
+    sctx.fillText(`Menu line: ${names(S.partyQueue)}`, 400, 62);
+  } else {
+    sctx.fillText(`Line: ${names(S.readyQueue)}`, 400, 46);
+  }
+
+  S.combatants.forEach((c) => { if (!(S.stage && S.stage.actorId === c.id)) drawCombatant(c, now); });
+  if (S.stage) drawCombatant(find(S.stage.actorId), now);
+
+  if (S.menu) {
+    const actor = find(S.menu.actorId);
+    const target = find(S.menu.targetId);
+    sctx.fillStyle = 'rgba(19, 26, 38, 0.95)';
+    sctx.strokeStyle = COLORS.menu;
+    sctx.lineWidth = 1.5;
+    sctx.fillRect(250, 340, 300, 66);
+    sctx.strokeRect(250, 340, 300, 66);
+    sctx.textAlign = 'left';
+    sctx.font = '600 14px "IBM Plex Sans", sans-serif';
+    sctx.fillStyle = '#e6ecf5';
+    sctx.fillText(`${actor.name}: Attack → ${target ? target.name : '—'}`, 264, 362);
+    sctx.font = '500 11px "IBM Plex Mono", monospace';
+    sctx.fillStyle = '#93a1b8';
+    sctx.fillText('←/→ target · Space confirm', 264, 380);
+    if (K.auto) {
+      const p = K.think > 0 ? Math.min(1, 1 - (S.menu.autoAt - S.t) / K.think) : 1;
+      sctx.fillStyle = '#2a3548';
+      sctx.fillRect(264, 390, 272, 5);
+      sctx.fillStyle = COLORS.menu;
+      sctx.fillRect(264, 390, 272 * p, 5);
+    }
+    const th = target && homeOf(target);
+    if (th) {
+      sctx.fillStyle = COLORS.menu;
+      sctx.beginPath();
+      sctx.moveTo(th.x - 34, th.y);
+      sctx.lineTo(th.x - 46, th.y - 7);
+      sctx.lineTo(th.x - 46, th.y + 7);
+      sctx.fill();
+    }
+  }
+
+  if (S.outcome !== 'ongoing') {
+    sctx.textAlign = 'center';
+    sctx.font = '700 28px "Chakra Petch", sans-serif';
+    sctx.fillStyle = S.outcome === 'won' ? COLORS.party : COLORS.enemy;
+    sctx.fillText(S.outcome === 'won' ? 'WON' : 'LOST', 400, 220);
+  }
+}
+
+function drawTimeline() {
+  const rows = S.combatants.length;
+  const rowH = 20;
+  const top = 26;
+  const height = top + rows * (rowH + 6) + 8;
+  if (timeline.height !== height) timeline.height = height;
+  tctx.fillStyle = '#000';
+  tctx.fillRect(0, 0, timeline.width, timeline.height);
+  const left = 120;
+  const width = timeline.width - left - 10;
+  const t0 = Math.max(0, S.t - WINDOW);
+  const xOf = (t) => left + ((t - t0) / WINDOW) * width;
+
+  tctx.font = '500 11px "IBM Plex Mono", monospace';
+  tctx.fillStyle = '#5b6880';
+  tctx.textAlign = 'center';
+  for (let s = Math.ceil(t0); s <= t0 + WINDOW; s += 1) {
+    const x = xOf(s);
+    tctx.fillRect(x, top - 4, 1, timeline.height - top);
+    if (s % 2 === 0) tctx.fillText(`${s}s`, x, 14);
+  }
+
+  S.combatants.forEach((c, row) => {
+    const y = top + row * (rowH + 6);
+    tctx.textAlign = 'left';
+    tctx.fillStyle = COLORS[c.side];
+    tctx.fillText(c.name, 8, y + 14);
+    S.segs[c.id].forEach((seg) => {
+      if (seg.end < t0 || seg.kind === 'down') return;
+      const x1 = xOf(Math.max(seg.start, t0));
+      const x2 = xOf(seg.end);
+      if (seg.kind === 'filling') {
+        tctx.fillStyle = COLORS.filling;
+        tctx.fillRect(x1, y + rowH / 2 - 1, x2 - x1, 3);
+        return;
+      }
+      tctx.fillStyle = seg.kind === 'stage' ? COLORS[c.side] : COLORS[seg.kind];
+      tctx.fillRect(x1, y, Math.max(1, x2 - x1), rowH);
+    });
+  });
+}
+
+function fixedCycle() {
+  const n = S.combatants.filter((c) => !isDown(c)).length;
+  const a = S.actions;
+  if (n < 2 || a.length < n * 2) return null;
+  const w = a.slice(-n * 2);
+  for (let i = 0; i < n; i += 1) if (w[i] !== w[i + n]) return null;
+  return w.slice(-n).map((id) => find(id).name);
+}
+
+let readoutAt = 0;
+function updateReadout(now) {
+  if (now - readoutAt < 250) return;
+  readoutAt = now;
+  const alive = Math.max(S.t, 0.001);
+  $('readout').innerHTML = S.combatants.map((c) => {
+    const tm = S.time[c.id];
+    const pct = (v) => `${Math.round((v / alive) * 100)}%`;
+    return `<tr><td>${c.name}</td><td>${c.speed.toFixed(1)}</td><td>${S.turns[c.id]}</td><td>${pct(tm.queued)}</td><td>${c.side === 'party' ? pct(tm.menu) : '—'}</td></tr>`;
+  }).join('');
+  const cycle = fixedCycle();
+  $('verdict').innerHTML = cycle
+    ? `<strong>Locked into turn order:</strong> the last two rounds both went ${cycle.join(', ')} every time.`
+    : 'Turn order varies: not a fixed cycle (yet).';
+  $('menuHits').textContent = `Hits the party took while a menu was open: ${S.menuHits}`;
+}
+
+// ---------- Loop ----------
+let last = performance.now();
+let acc = 0;
+function frame(now) {
+  const real = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (!K.paused) {
+    acc += real * K.simSpeed;
+    while (acc >= DT) { step(DT); acc -= DT; }
+  }
+  drawStage(now / 1000);
+  drawTimeline();
+  updateReadout(now);
+  requestAnimationFrame(frame);
+}
+
+buildSpeeds();
+newFight();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
