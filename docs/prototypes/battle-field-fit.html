@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smackhem Battle Field Fit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0c1018;
+  --surface: #131a26;
+  --surface-2: #1a2333;
+  --line: #2a3548;
+  --fg: #e6ecf5;
+  --muted: #93a1b8;
+  --accent: #7fb2ff;
+  --party: #7fb2ff;
+  --enemy: #ff8a7a;
+  --bad: #ff5d5d;
+  --ok: #7fd99a;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; padding: 24px 16px 48px; }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 24px; }
+header h1 { font-family: var(--font-display); font-size: 1.9rem; margin: 0 0 6px; }
+header p { margin: 0 0 6px; color: var(--muted); max-width: 80ch; }
+code, kbd { font-family: var(--font-num); font-size: 0.9em; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.screens { display: grid; gap: 10px; }
+.screen-label { font-family: var(--font-display); font-size: 0.95rem; color: var(--muted); margin: 4px 0 -4px; }
+canvas { display: block; width: 100%; background: #000; border-radius: 8px; }
+#top { cursor: grab; touch-action: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.85rem; color: var(--muted); }
+.swatch { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.rail { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 14px; max-height: 92vh; overflow-y: auto; position: sticky; top: 12px; }
+.rail h2 { font-family: var(--font-display); font-size: 1rem; margin: 0; letter-spacing: 0.02em; }
+.group { display: grid; gap: 6px; }
+.group > .label { color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.06em; }
+label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+select { font: inherit; font-size: 0.9rem; background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.row { display: flex; justify-content: space-between; gap: 8px; font-family: var(--font-num); font-size: 0.85rem; }
+button { font: inherit; font-size: 0.85rem; background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button[aria-pressed=true] { border-color: var(--accent); background: #22314a; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.keys { color: var(--muted); font-size: 0.88rem; margin: 0; }
+.below { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+@media (max-width: 900px) { .below { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
+.card h2 { font-family: var(--font-display); font-size: 1.05rem; margin: 0 0 8px; }
+.card ul, .card ol { margin: 0; padding-left: 20px; }
+.card li { margin: 4px 0; }
+#status { font-family: var(--font-display); font-size: 1.1rem; margin: 0 0 6px; }
+#status.ok { color: var(--ok); }
+#status.bad { color: var(--bad); }
+#problems li { color: var(--bad); }
+#choices { list-style: none; padding: 0; margin: 10px 0 0; font-family: var(--font-num); font-size: 0.84rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Battle field fit</h1>
+    <p>Fights start where the enemy stood, faced the way you walked up to it. Nothing checks that spot against the world today, so homes can land inside blocks and the camera can end up inside or behind a wall. Drag the enemy and the player on the map, pick a tight spot, and switch fixes on to see which ones earn their keep.</p>
+    <p>Engine numbers: <code>placeCombatants</code> depths and spacing, <code>battleCameraInto</code> aiming 0.5 up at the middle of the field, a 60° vertical field of view, 1-unit billboards. An arena (option D) needs no prototype: everything always fits.</p>
+  </header>
+
+  <div class="main">
+    <div class="screens">
+      <p class="screen-label">Map, from above · drag the enemy (red) and the player (blue)</p>
+      <canvas id="top" width="800" height="560" aria-label="Top-down map. Drag the enemy and the player."></canvas>
+      <div class="legend" aria-hidden="true">
+        <span><span class="swatch" style="background: var(--party)"></span>Party home</span>
+        <span><span class="swatch" style="background: var(--enemy)"></span>Enemy home</span>
+        <span><span class="swatch" style="background: #e6ecf5"></span>Camera and its view</span>
+        <span><span class="swatch" style="background: var(--bad)"></span>Problem</span>
+        <span><span class="swatch" style="background: var(--ok)"></span>Clear facing</span>
+      </div>
+      <p class="screen-label">Battle camera (rough painter's render)</p>
+      <canvas id="view" width="800" height="450" aria-label="What the battle camera sees"></canvas>
+    </div>
+
+    <aside class="rail">
+      <h2>Knobs</h2>
+      <div class="group">
+        <span class="label">Spot</span>
+        <select id="preset" aria-label="Spot">
+          <option value="open">Open field (small props)</option>
+          <option value="street" selected>Town crossroads</option>
+          <option value="corner">Room corner</option>
+          <option value="doorway">Doorway</option>
+          <option value="pillars">Pillar forest</option>
+          <option value="room">Small room (instance-sized)</option>
+        </select>
+      </div>
+      <div class="group">
+        <span class="label">Fight</span>
+        <div class="row"><span>Party</span><span class="buttons" id="partySize"></span></div>
+        <div class="row"><span>Enemies</span><span class="buttons" id="enemySize"></span></div>
+        <div class="row"><span>Party depth</span><span id="partyDepthOut"></span></div>
+        <input type="range" id="partyDepth" min="0.5" max="4" step="0.25" value="2">
+        <div class="row"><span>Enemy depth</span><span id="enemyDepthOut"></span></div>
+        <input type="range" id="enemyDepth" min="0.5" max="4" step="0.25" value="1.5">
+        <div class="row"><span>Spacing</span><span id="spacingOut"></span></div>
+        <input type="range" id="spacing" min="0.75" max="3" step="0.25" value="1.5">
+      </div>
+      <div class="group">
+        <span class="label">Camera</span>
+        <div class="buttons" id="camPreset"></div>
+        <div class="row"><span>Look down</span><span id="pitchOut"></span></div>
+        <input type="range" id="pitch" min="5" max="75" step="1" value="15">
+        <div class="row"><span>Distance</span><span id="distOut"></span></div>
+        <input type="range" id="dist" min="3" max="14" step="0.25" value="7">
+      </div>
+      <div class="group">
+        <span class="label">Fixes</span>
+        <label><input type="checkbox" id="fixRing"> A. Placement check (ring + clear radius)</label>
+        <label><input type="checkbox" id="fixFacing"> B. Pick a clear field facing</label>
+        <label><input type="checkbox" id="fixOrbit"> Orbit the camera to a clear angle</label>
+        <div class="row"><span>Max orbit</span><span id="maxOrbitOut"></span></div>
+        <input type="range" id="maxOrbit" min="15" max="180" step="15" value="90">
+        <label><input type="checkbox" id="fixPull"> Pull the camera in front of walls</label>
+        <label><input type="checkbox" id="fixCut"> C. Cut away what blocks the view</label>
+        <p class="keys">Applied in that order. Each one only kicks in when the one before it couldn't clear the spot.</p>
+      </div>
+    </aside>
+  </div>
+
+  <div class="below">
+    <section class="card">
+      <h2>Things to try</h2>
+      <ol>
+        <li><strong>Town crossroads, no fixes.</strong> One enemy fits. Now set Enemies to 3: the outer two land in the buildings, because the street is narrower than the line.</li>
+        <li><strong>Raise the camera first.</strong> Click Raised or High before any fix. How many problems does angle alone clear?</li>
+        <li><strong>Small room.</strong> The camera starts 7 units back, outside the wall. Compare Pull in (closer, flatter) with Cut away (same framing, wall see-through).</li>
+        <li><strong>Doorway, party of 3.</strong> The party lines up across the door and into the wall. Turn on B and see how far it has to swing the field to fit. Is a fight facing sideways, or back the way you came, still readable?</li>
+        <li><strong>Turn on A and drag the enemy around.</strong> The ring shows which approach angles fit. The clear-radius readout is what a chunk spec could check at build time, with no runtime code at all.</li>
+        <li><strong>Pillar forest with orbit on.</strong> Does the camera swinging between fights feel like a feature or like the game losing track of you?</li>
+        <li><strong>Find a spot nothing fixes.</strong> That's either a level-design rule ("no enemies here") or the case for an arena.</li>
+      </ol>
+    </section>
+    <section class="card">
+      <h2>Fit</h2>
+      <p id="status"></p>
+      <ul id="problems"></ul>
+      <ul id="choices"></ul>
+    </section>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const DEG = Math.PI / 180;
+const VFOV = 60 * DEG;
+const ASPECT = 16 / 9;
+const NEAR = 0.1;
+const HALF = 0.5; // half a billboard: 1-unit sprites
+const STRIKE_GAP = 0.9;
+const TARGET_HEIGHT = 0.5;
+const PX = 28; // top-down pixels per unit
+
+const $ = (id) => document.getElementById(id);
+const top2d = $('top');
+const tctx = top2d.getContext('2d');
+const view = $('view');
+const vctx = view.getContext('2d');
+
+// ---------- Spots ----------
+// Boxes are { x1, z1, x2, z2, h }, standing on the floor. -z is north (up on the map), yaw 0 looks north.
+const box = (x1, z1, x2, z2, h) => ({ x1: Math.min(x1, x2), z1: Math.min(z1, z2), x2: Math.max(x1, x2), z2: Math.max(z1, z2), h });
+const centered = (x, z, w, d, h) => box(x - w / 2, z - d / 2, x + w / 2, z + d / 2, h);
+
+const PRESETS = {
+  open: () => ({
+    npc: { x: 1.5, z: -1.5 }, player: { x: 1.5, z: 3 },
+    boxes: [centered(2, 2, 1, 1, 1), centered(-2, 2, 0.8, 0.8, 0.8), centered(0, -3, 1.5, 1.5, 1.5), centered(4, -2, 0.6, 0.6, 0.6), centered(-4, -2, 0.8, 0.6, 1.2)],
+  }),
+  street: () => ({
+    npc: { x: 0, z: -4 }, player: { x: 0, z: 0.5 },
+    boxes: [box(-14, -11, -1.75, -1.75, 4), box(1.75, -11, 14, -1.75, 4), box(-14, 1.75, -1.75, 11, 4), box(1.75, 1.75, 14, 11, 4)],
+  }),
+  corner: () => ({
+    npc: { x: -2.5, z: -2.5 }, player: { x: 1, z: 1 },
+    boxes: [box(-14, -4.5, 14, -4, 3), box(-4.5, -11, -4, 11, 3)],
+  }),
+  doorway: () => ({
+    npc: { x: 0, z: -2 }, player: { x: 0, z: 2.5 },
+    boxes: [box(-14, -0.25, -1, 0.25, 3), box(1, -0.25, 14, 0.25, 3)],
+  }),
+  pillars: () => {
+    const boxes = [];
+    for (let i = -4; i <= 4; i += 1) {
+      for (let j = -3; j <= 3; j += 1) {
+        const x = i * 3 + (j % 2 === 0 ? 0 : 1.5);
+        const z = j * 3;
+        if (Math.abs(x - 1.5) > 0.5 || Math.abs(z - 1.5) > 0.5) boxes.push(centered(x, z, 0.6, 0.6, 3));
+      }
+    }
+    return { npc: { x: 0.75, z: -0.75 }, player: { x: 0.75, z: 4 }, boxes };
+  },
+  room: () => ({
+    npc: { x: 0, z: -1 }, player: { x: 0, z: 2.5 },
+    boxes: [box(-4.3, -4.3, 4.3, -4, 3), box(-4.3, 4, 4.3, 4.3, 3), box(-4.3, -4.3, -4, 4.3, 3), box(4, -4.3, 4.3, 4.3, 3)],
+  }),
+};
+
+// ---------- Knobs ----------
+const K = {
+  partySize: 1, enemySize: 1, partyDepth: 2, enemyDepth: 1.5, spacing: 1.5,
+  pitch: 15, dist: 7, maxOrbit: 90,
+  fixRing: false, fixFacing: false, fixOrbit: false, fixPull: false, fixCut: false,
+};
+let spot = PRESETS.street();
+
+const bindRange = (id, fmt) => {
+  const el = $(id);
+  const out = $(`${id}Out`);
+  const read = () => { K[id] = Number(el.value); out.textContent = fmt(K[id]); draw(); };
+  el.addEventListener('input', read);
+  K[id] = Number(el.value);
+  out.textContent = fmt(K[id]);
+};
+bindRange('partyDepth', (v) => v.toFixed(2));
+bindRange('enemyDepth', (v) => v.toFixed(2));
+bindRange('spacing', (v) => v.toFixed(2));
+bindRange('pitch', (v) => `${v}°`);
+bindRange('dist', (v) => v.toFixed(2));
+bindRange('maxOrbit', (v) => `±${v}°`);
+['fixRing', 'fixFacing', 'fixOrbit', 'fixPull', 'fixCut'].forEach((id) => {
+  $(id).addEventListener('change', () => { K[id] = $(id).checked; draw(); });
+});
+$('preset').addEventListener('change', () => { spot = PRESETS[$('preset').value](); draw(); });
+
+const segmented = (id, values, label, isOn, pick) => {
+  const host = $(id);
+  values.forEach((v) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label(v);
+    b.setAttribute('aria-pressed', String(isOn(v)));
+    b.addEventListener('click', () => {
+      pick(v);
+      host.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      draw();
+    });
+    host.appendChild(b);
+  });
+};
+segmented('partySize', [1, 2, 3], String, (v) => v === K.partySize, (v) => { K.partySize = v; });
+segmented('enemySize', [1, 2, 3, 4], String, (v) => v === K.enemySize, (v) => { K.enemySize = v; });
+const CAMS = [['Engine', 15, 7], ['Raised', 35, 6], ['High', 55, 5]];
+segmented('camPreset', CAMS, (c) => `${c[0]} (${c[1]}°, ${c[2]})`, (c) => c[0] === 'Engine', (c) => {
+  K.pitch = c[1];
+  K.dist = c[2];
+  $('pitch').value = c[1];
+  $('dist').value = c[2];
+  $('pitchOut').textContent = `${c[1]}°`;
+  $('distOut').textContent = c[2].toFixed(2);
+});
+
+// ---------- Geometry ----------
+const flat = (yaw) => ({ x: Math.sin(yaw), z: -Math.cos(yaw) });
+const facingFrom = (from, to) => Math.atan2(to.x - from.x, -(to.z - from.z));
+const wrapDeg = (d) => ((d + 540) % 360) - 180;
+
+// Slab test. Returns where along p→q the segment first enters the box (0..1), or -1.
+function segBox(p, q, b, pad) {
+  let t0 = 0;
+  let t1 = 1;
+  const P = [p.x, p.y, p.z];
+  const D = [q.x - p.x, q.y - p.y, q.z - p.z];
+  const lo = [b.x1 - pad, -1, b.z1 - pad];
+  const hi = [b.x2 + pad, b.h + pad, b.z2 + pad];
+  for (let i = 0; i < 3; i += 1) {
+    if (Math.abs(D[i]) < 1e-9) {
+      if (P[i] < lo[i] || P[i] > hi[i]) return -1;
+    } else {
+      let a = (lo[i] - P[i]) / D[i];
+      let c = (hi[i] - P[i]) / D[i];
+      if (a > c) { const s = a; a = c; c = s; }
+      t0 = Math.max(t0, a);
+      t1 = Math.min(t1, c);
+      if (t0 > t1) return -1;
+    }
+  }
+  return t0;
+}
+
+const pointInBox = (p, b, pad) => p.x > b.x1 - pad && p.x < b.x2 + pad && p.z > b.z1 - pad && p.z < b.z2 + pad && p.y < b.h + pad;
+const footprintHits = (h, b) => h.x + HALF > b.x1 && h.x - HALF < b.x2 && h.z + HALF > b.z1 && h.z - HALF < b.z2;
+const blockedBy = (p, q, skip) => {
+  const hits = [];
+  spot.boxes.forEach((b, i) => { if (!skip.has(i) && segBox(p, q, b, 0) >= 0) hits.push(i); });
+  return hits;
+};
+
+// placeCombatants: each side in a line across the facing, centered
+function layout(center, facing) {
+  const f = flat(facing);
+  const r = { x: Math.cos(facing), z: Math.sin(facing) };
+  const people = [];
+  const line = (side, n, depth) => {
+    for (let i = 0; i < n; i += 1) {
+      const across = (i - (n - 1) / 2) * K.spacing;
+      people.push({
+        side,
+        name: side === 'party' ? ['Circle', 'Square', 'Triangle'][i] : `Evil Circle ${'ABCD'[i]}`,
+        x: center.x + f.x * depth + r.x * across,
+        z: center.z + f.z * depth + r.z * across,
+      });
+    }
+  };
+  line('party', K.partySize, -K.partyDepth);
+  line('enemy', K.enemySize, K.enemyDepth);
+  return people;
+}
+
+const strikeSpot = (from, to) => {
+  const dx = from.x - to.x;
+  const dz = from.z - to.z;
+  const len = Math.hypot(dx, dz) || 1;
+  return { x: to.x + (dx / len) * STRIKE_GAP, z: to.z + (dz / len) * STRIKE_GAP };
+};
+
+// Problems that don't depend on the camera: homes inside geometry, runs through it
+function fieldProblems(people) {
+  const problems = [];
+  people.forEach((p) => {
+    if (spot.boxes.some((b) => footprintHits(p, b))) problems.push({ kind: 'home', text: `${p.name} stands inside geometry`, who: p });
+  });
+  const runs = [];
+  people.forEach((a) => {
+    people.forEach((b) => {
+      if (a.side === b.side) return;
+      const s = strikeSpot(a, b);
+      const blocked = blockedBy({ x: a.x, y: 0.25, z: a.z }, { x: s.x, y: 0.25, z: s.z }, new Set()).length > 0;
+      runs.push({ a, s, blocked });
+    });
+  });
+  const blockedRuns = runs.filter((r) => r.blocked).length;
+  if (blockedRuns > 0) problems.push({ kind: 'run', text: `${blockedRuns} of ${runs.length} run paths go through geometry` });
+  return { problems, runs };
+}
+
+// battleCameraInto, with the camera's yaw free to differ from the field's facing (orbit)
+function placeCamera(center, facing, yaw, dist) {
+  const f = flat(facing);
+  const mid = (K.enemyDepth - K.partyDepth) / 2;
+  const target = { x: center.x + f.x * mid, y: TARGET_HEIGHT, z: center.z + f.z * mid };
+  const g = flat(yaw);
+  const p = K.pitch * DEG;
+  return {
+    yaw, pitch: -p, dist, target,
+    pos: { x: target.x - g.x * Math.cos(p) * dist, y: target.y + Math.sin(p) * dist, z: target.z - g.z * Math.cos(p) * dist },
+  };
+}
+
+function camBasis(cam) {
+  const cp = Math.cos(cam.pitch);
+  const f = { x: Math.sin(cam.yaw) * cp, y: Math.sin(cam.pitch), z: -Math.cos(cam.yaw) * cp };
+  const r = { x: Math.cos(cam.yaw), y: 0, z: Math.sin(cam.yaw) };
+  const u = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  return { f, r, u };
+}
+
+const toCam = (p, cam, B) => {
+  const d = { x: p.x - cam.pos.x, y: p.y - cam.pos.y, z: p.z - cam.pos.z };
+  return { x: d.x * B.r.x + d.y * B.r.y + d.z * B.r.z, y: d.x * B.u.x + d.y * B.u.y + d.z * B.u.z, z: d.x * B.f.x + d.y * B.f.y + d.z * B.f.z };
+};
+
+const TAN_V = Math.tan(VFOV / 2);
+const TAN_H = TAN_V * ASPECT;
+
+function cameraProblems(cam, people, cut) {
+  const problems = [];
+  spot.boxes.forEach((b, i) => {
+    if (!cut.has(i) && pointInBox(cam.pos, b, NEAR * 2)) problems.push({ kind: 'camera', text: 'The camera is inside geometry' });
+  });
+  if (blockedBy(cam.pos, cam.target, cut).length > 0) problems.push({ kind: 'camera', text: 'Geometry blocks the view of the field' });
+  const B = camBasis(cam);
+  people.forEach((p) => {
+    const mid = { x: p.x, y: 0.5, z: p.z };
+    const head = { x: p.x, y: 0.95, z: p.z };
+    const c = toCam(mid, cam, B);
+    if (c.z < NEAR || Math.abs(c.x / c.z) > TAN_H || Math.abs(c.y / c.z) > TAN_V) {
+      problems.push({ kind: 'screen', text: `${p.name} is off screen` });
+    } else if (blockedBy(cam.pos, mid, cut).length > 0 && blockedBy(cam.pos, head, cut).length > 0) {
+      problems.push({ kind: 'hidden', text: `${p.name} is hidden behind geometry` });
+    }
+  });
+  return problems;
+}
+
+const orbitOffsets = () => {
+  const list = [0];
+  for (let d = 15; d <= K.maxOrbit; d += 15) { list.push(d); if (d < 180) list.push(-d); }
+  return list;
+};
+
+// Walks from the target out to the camera and stops just short of the first wall
+function pullIn(cam, center, facing) {
+  let t = 1;
+  spot.boxes.forEach((b) => {
+    const hit = segBox(cam.target, cam.pos, b, 0.15);
+    if (hit >= 0 && hit < t) t = hit;
+  });
+  if (t >= 1) return cam;
+  return placeCamera(center, facing, cam.yaw, Math.max(1, cam.dist * t - 0.3));
+}
+
+function solveCamera(center, facing, people) {
+  const none = new Set();
+  const offsets = K.fixOrbit ? orbitOffsets() : [0];
+  let best = null;
+  for (let i = 0; i < offsets.length; i += 1) {
+    const cam = placeCamera(center, facing, facing + offsets[i] * DEG, K.dist);
+    const problems = cameraProblems(cam, people, none);
+    if (!best || problems.length < best.problems.length) best = { cam, problems, orbit: offsets[i], pulled: false };
+    if (problems.length === 0) break;
+  }
+  if (best.problems.length > 0 && K.fixPull) {
+    const cam = pullIn(best.cam, center, facing);
+    const problems = cameraProblems(cam, people, none);
+    if (problems.length <= best.problems.length) best = { cam, problems, orbit: best.orbit, pulled: cam !== best.cam };
+  }
+  best.cut = new Set();
+  if (best.problems.length > 0 && K.fixCut) {
+    const { cam } = best;
+    const add = (hits) => hits.forEach((i) => best.cut.add(i));
+    spot.boxes.forEach((b, i) => { if (pointInBox(cam.pos, b, NEAR * 2)) best.cut.add(i); });
+    add(blockedBy(cam.pos, cam.target, none));
+    people.forEach((p) => { add(blockedBy(cam.pos, { x: p.x, y: 0.5, z: p.z }, none)); });
+    best.problems = cameraProblems(cam, people, best.cut);
+  }
+  return best;
+}
+
+function evaluate(facing) {
+  const center = { x: spot.npc.x, y: 0, z: spot.npc.z };
+  const people = layout(center, facing);
+  const field = fieldProblems(people);
+  const camera = solveCamera(center, facing, people);
+  return { facing, center, people, runs: field.runs, cam: camera, problems: field.problems.concat(camera.problems) };
+}
+
+const FACING_TRIES = [0, 20, -20, 40, -40, 60, -60, 90, -90, 135, -135, 180];
+
+function solve() {
+  const approach = facingFrom(spot.player, spot.npc);
+  const tries = [];
+  let chosen = evaluate(approach);
+  if (chosen.problems.length > 0 && K.fixFacing) {
+    for (let i = 0; i < FACING_TRIES.length; i += 1) {
+      const e = evaluate(approach + FACING_TRIES[i] * DEG);
+      tries.push(e);
+      if (e.problems.length < chosen.problems.length) chosen = e;
+      if (e.problems.length === 0) break;
+    }
+  }
+  chosen.approach = approach;
+  chosen.tries = tries;
+  return chosen;
+}
+
+// The ring for A: which of 16 approach angles fit, homes and runs only
+function ringResults() {
+  const center = { x: spot.npc.x, y: 0, z: spot.npc.z };
+  const out = [];
+  for (let i = 0; i < 16; i += 1) {
+    const facing = (i / 16) * Math.PI * 2;
+    out.push({ facing, ok: fieldProblems(layout(center, facing)).problems.length === 0 });
+  }
+  return out;
+}
+
+function clearRadius() {
+  let best = Infinity;
+  spot.boxes.forEach((b) => {
+    const dx = Math.max(b.x1 - spot.npc.x, 0, spot.npc.x - b.x2);
+    const dz = Math.max(b.z1 - spot.npc.z, 0, spot.npc.z - b.z2);
+    best = Math.min(best, Math.hypot(dx, dz));
+  });
+  return best;
+}
+
+function neededRadius() {
+  const reach = (n, depth) => Math.hypot(depth + HALF, ((n - 1) / 2) * K.spacing + HALF);
+  return Math.max(reach(K.partySize, K.partyDepth), reach(K.enemySize, K.enemyDepth));
+}
+
+// ---------- Top-down drawing ----------
+const W2S = (p) => ({ x: top2d.width / 2 + p.x * PX, y: top2d.height / 2 + p.z * PX });
+const S2W = (x, y) => ({ x: (x - top2d.width / 2) / PX, z: (y - top2d.height / 2) / PX });
+
+function drawTop(sol) {
+  const c = tctx;
+  c.fillStyle = '#000';
+  c.fillRect(0, 0, top2d.width, top2d.height);
+  c.strokeStyle = '#141b27';
+  c.lineWidth = 1;
+  for (let x = -15; x <= 15; x += 1) { const s = W2S({ x, z: 0 }); c.beginPath(); c.moveTo(s.x, 0); c.lineTo(s.x, top2d.height); c.stroke(); }
+  for (let z = -10; z <= 10; z += 1) { const s = W2S({ x: 0, z }); c.beginPath(); c.moveTo(0, s.y); c.lineTo(top2d.width, s.y); c.stroke(); }
+
+  spot.boxes.forEach((b, i) => {
+    const a = W2S({ x: b.x1, z: b.z1 });
+    const w = (b.x2 - b.x1) * PX;
+    const d = (b.z2 - b.z1) * PX;
+    const shade = Math.round(60 + Math.min(b.h, 4) * 18);
+    if (sol.cam.cut.has(i)) {
+      c.setLineDash([4, 4]);
+      c.strokeStyle = `rgb(${shade},${shade},${shade})`;
+      c.strokeRect(a.x, a.y, w, d);
+      c.setLineDash([]);
+    } else {
+      c.fillStyle = `rgb(${shade},${shade},${shade + 10})`;
+      c.fillRect(a.x, a.y, w, d);
+    }
+  });
+
+  if (K.fixRing) {
+    const center = W2S(spot.npc);
+    const need = neededRadius();
+    const have = clearRadius();
+    c.strokeStyle = have >= need ? 'rgba(127, 217, 154, 0.6)' : 'rgba(255, 93, 93, 0.6)';
+    c.setLineDash([6, 5]);
+    c.beginPath(); c.arc(center.x, center.y, need * PX, 0, Math.PI * 2); c.stroke();
+    c.setLineDash([]);
+    ringResults().forEach((r) => {
+      const f = flat(r.facing);
+      c.strokeStyle = r.ok ? '#7fd99a' : '#ff5d5d';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(center.x - f.x * 1.1 * PX, center.y - f.z * 1.1 * PX);
+      c.lineTo(center.x - f.x * 1.5 * PX, center.y - f.z * 1.5 * PX);
+      c.stroke();
+    });
+    c.lineWidth = 1;
+  }
+
+  const center = W2S(spot.npc);
+  sol.tries.forEach((t) => {
+    const f = flat(t.facing);
+    c.strokeStyle = t.problems.length === 0 ? 'rgba(127, 217, 154, 0.5)' : 'rgba(255, 93, 93, 0.35)';
+    c.beginPath(); c.moveTo(center.x, center.y); c.lineTo(center.x + f.x * 3 * PX, center.y + f.z * 3 * PX); c.stroke();
+  });
+
+  sol.runs.forEach((r) => {
+    const a = W2S(r.a);
+    const s = W2S(r.s);
+    c.strokeStyle = r.blocked ? 'rgba(255, 93, 93, 0.8)' : 'rgba(147, 161, 184, 0.15)';
+    c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(s.x, s.y); c.stroke();
+  });
+
+  const cam = sol.cam.cam;
+  const cp = W2S(cam.pos);
+  const tp = W2S(cam.target);
+  const g = flat(cam.yaw);
+  c.fillStyle = 'rgba(230, 236, 245, 0.06)';
+  c.beginPath();
+  c.moveTo(cp.x, cp.y);
+  [-1, 1].forEach((side) => {
+    const a = cam.yaw + side * Math.atan(TAN_H);
+    const h = flat(a);
+    c.lineTo(cp.x + h.x * 16 * PX, cp.y + h.z * 16 * PX);
+  });
+  c.closePath();
+  c.fill();
+  const viewBlocked = sol.problems.some((p) => p.kind === 'camera');
+  c.strokeStyle = viewBlocked ? '#ff5d5d' : '#e6ecf5';
+  c.setLineDash([3, 3]);
+  c.beginPath(); c.moveTo(cp.x, cp.y); c.lineTo(tp.x, tp.y); c.stroke();
+  c.setLineDash([]);
+  c.fillStyle = viewBlocked ? '#ff5d5d' : '#e6ecf5';
+  c.beginPath();
+  c.moveTo(cp.x + g.x * 12, cp.y + g.z * 12);
+  c.lineTo(cp.x - g.z * 7, cp.y + g.x * 7);
+  c.lineTo(cp.x + g.z * 7, cp.y - g.x * 7);
+  c.closePath();
+  c.fill();
+  c.font = '500 11px "IBM Plex Mono", monospace';
+  c.fillText(`cam y ${cam.pos.y.toFixed(1)}`, cp.x + 10, cp.y + 16);
+
+  sol.people.forEach((p) => {
+    const s = W2S(p);
+    const bad = sol.problems.some((q) => q.who === p);
+    c.fillStyle = p.side === 'party' ? 'rgba(127, 178, 255, 0.85)' : 'rgba(255, 138, 122, 0.85)';
+    c.fillRect(s.x - HALF * PX, s.y - HALF * PX, PX, PX);
+    if (bad) { c.strokeStyle = '#ff5d5d'; c.lineWidth = 3; c.strokeRect(s.x - HALF * PX, s.y - HALF * PX, PX, PX); c.lineWidth = 1; }
+  });
+
+  const pl = W2S(spot.player);
+  c.strokeStyle = 'rgba(127, 178, 255, 0.5)';
+  c.setLineDash([2, 4]);
+  c.beginPath(); c.moveTo(pl.x, pl.y); c.lineTo(center.x, center.y); c.stroke();
+  c.setLineDash([]);
+  c.fillStyle = '#7fb2ff';
+  c.beginPath(); c.arc(pl.x, pl.y, 8, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#ff8a7a';
+  c.lineWidth = 3;
+  c.beginPath(); c.arc(center.x, center.y, 9, 0, Math.PI * 2); c.stroke();
+  c.lineWidth = 1;
+  const ff = flat(sol.facing);
+  c.strokeStyle = '#ffcc66';
+  c.lineWidth = 2;
+  c.beginPath(); c.moveTo(center.x, center.y); c.lineTo(center.x + ff.x * 2.2 * PX, center.y + ff.z * 2.2 * PX); c.stroke();
+  c.lineWidth = 1;
+}
+
+// ---------- Camera view: a rough painter's render ----------
+function clipNear(poly) {
+  const out = [];
+  for (let i = 0; i < poly.length; i += 1) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const ain = a.z >= NEAR;
+    const bin = b.z >= NEAR;
+    if (ain) out.push(a);
+    if (ain !== bin) {
+      const t = (NEAR - a.z) / (b.z - a.z);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: NEAR });
+    }
+  }
+  return out;
+}
+
+function drawView(sol) {
+  const c = vctx;
+  const cam = sol.cam.cam;
+  const B = camBasis(cam);
+  const fy = (view.height / 2) / TAN_V;
+  const proj = (p) => ({ x: view.width / 2 + (p.x / p.z) * fy, y: view.height / 2 - (p.y / p.z) * fy });
+  const polys = [];
+  const add = (pts, fill, alpha, stroke) => {
+    const camPts = pts.map((p) => toCam(p, cam, B));
+    const depth = camPts.reduce((s, p) => s + p.z, 0) / camPts.length;
+    const clipped = clipNear(camPts);
+    if (clipped.length >= 3) polys.push({ pts: clipped.map(proj), depth, fill, alpha, stroke });
+  };
+
+  c.fillStyle = '#0a0d14';
+  c.fillRect(0, 0, view.width, view.height);
+  const g = 30;
+  const cx = spot.npc.x;
+  const cz = spot.npc.z;
+  const ground = [{ x: cx - g, y: 0, z: cz - g }, { x: cx + g, y: 0, z: cz - g }, { x: cx + g, y: 0, z: cz + g }, { x: cx - g, y: 0, z: cz + g }];
+  const gp = clipNear(ground.map((p) => toCam(p, cam, B))).map(proj);
+  if (gp.length >= 3) {
+    c.fillStyle = '#1c2230';
+    c.beginPath();
+    gp.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+    c.fill();
+  }
+  c.strokeStyle = '#262e3e';
+  for (let i = -20; i <= 20; i += 1) {
+    [[{ x: cx + i, y: 0, z: cz - 20 }, { x: cx + i, y: 0, z: cz + 20 }], [{ x: cx - 20, y: 0, z: cz + i }, { x: cx + 20, y: 0, z: cz + i }]].forEach(([a, b]) => {
+      let pa = toCam(a, cam, B);
+      let pb = toCam(b, cam, B);
+      if (pa.z < NEAR && pb.z < NEAR) return;
+      if (pa.z < NEAR || pb.z < NEAR) {
+        const t = (NEAR - pa.z) / (pb.z - pa.z);
+        const m = { x: pa.x + (pb.x - pa.x) * t, y: pa.y + (pb.y - pa.y) * t, z: NEAR };
+        if (pa.z < NEAR) pa = m; else pb = m;
+      }
+      const sa = proj(pa);
+      const sb = proj(pb);
+      c.beginPath(); c.moveTo(sa.x, sa.y); c.lineTo(sb.x, sb.y); c.stroke();
+    });
+  }
+
+  // Long boxes are sliced so the depth sort holds up; only outside faces are drawn
+  spot.boxes.forEach((b, bi) => {
+    const cut = sol.cam.cut.has(bi);
+    const nx = Math.max(1, Math.ceil((b.x2 - b.x1) / 1.5));
+    const nz = Math.max(1, Math.ceil((b.z2 - b.z1) / 1.5));
+    for (let ix = 0; ix < nx; ix += 1) {
+      for (let iz = 0; iz < nz; iz += 1) {
+        const x1 = b.x1 + ((b.x2 - b.x1) * ix) / nx;
+        const x2 = b.x1 + ((b.x2 - b.x1) * (ix + 1)) / nx;
+        const z1 = b.z1 + ((b.z2 - b.z1) * iz) / nz;
+        const z2 = b.z1 + ((b.z2 - b.z1) * (iz + 1)) / nz;
+        const h = b.h;
+        const faces = [
+          { pts: [{ x: x1, y: h, z: z1 }, { x: x2, y: h, z: z1 }, { x: x2, y: h, z: z2 }, { x: x1, y: h, z: z2 }], light: 1, on: true },
+          { pts: [{ x: x1, y: 0, z: z1 }, { x: x2, y: 0, z: z1 }, { x: x2, y: h, z: z1 }, { x: x1, y: h, z: z1 }], light: 0.55, on: iz === 0 },
+          { pts: [{ x: x1, y: 0, z: z2 }, { x: x2, y: 0, z: z2 }, { x: x2, y: h, z: z2 }, { x: x1, y: h, z: z2 }], light: 0.8, on: iz === nz - 1 },
+          { pts: [{ x: x1, y: 0, z: z1 }, { x: x1, y: 0, z: z2 }, { x: x1, y: h, z: z2 }, { x: x1, y: h, z: z1 }], light: 0.65, on: ix === 0 },
+          { pts: [{ x: x2, y: 0, z: z1 }, { x: x2, y: 0, z: z2 }, { x: x2, y: h, z: z2 }, { x: x2, y: h, z: z1 }], light: 0.7, on: ix === nx - 1 },
+        ];
+        faces.forEach((f) => {
+          if (!f.on) return;
+          const v = Math.round(70 + 110 * f.light);
+          add(f.pts, `rgb(${v},${v},${v + 8})`, cut ? 0.12 : 1, null);
+        });
+      }
+    }
+  });
+
+  sol.people.forEach((p) => {
+    const r = B.r;
+    const pts = [
+      { x: p.x - r.x * HALF, y: 0, z: p.z - r.z * HALF },
+      { x: p.x + r.x * HALF, y: 0, z: p.z + r.z * HALF },
+      { x: p.x + r.x * HALF, y: 1, z: p.z + r.z * HALF },
+      { x: p.x - r.x * HALF, y: 1, z: p.z - r.z * HALF },
+    ];
+    add(pts, p.side === 'party' ? '#7fb2ff' : '#ff8a7a', 1, '#000');
+  });
+
+  polys.sort((a, b) => b.depth - a.depth);
+  polys.forEach((p) => {
+    c.globalAlpha = p.alpha;
+    c.fillStyle = p.fill;
+    c.beginPath();
+    p.pts.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
+    c.closePath();
+    c.fill();
+    c.globalAlpha = 1;
+    if (p.stroke) { c.strokeStyle = p.stroke; c.stroke(); }
+  });
+
+  if (sol.problems.some((p) => p.text === 'The camera is inside geometry')) {
+    c.fillStyle = 'rgba(255, 93, 93, 0.25)';
+    c.fillRect(0, 0, view.width, view.height);
+    c.fillStyle = '#fff';
+    c.font = '700 18px "Chakra Petch", sans-serif';
+    c.textAlign = 'center';
+    c.fillText('Camera inside geometry: the player sees the inside of a wall', view.width / 2, 30);
+    c.textAlign = 'left';
+  }
+}
+
+// ---------- Readout ----------
+function drawReadout(sol) {
+  const ok = sol.problems.length === 0;
+  $('status').textContent = ok ? 'Fits' : `${sol.problems.length} problem${sol.problems.length === 1 ? '' : 's'}`;
+  $('status').className = ok ? 'ok' : 'bad';
+  $('problems').innerHTML = sol.problems.map((p) => `<li>${p.text}</li>`).join('');
+  const lines = [];
+  const turn = Math.round(wrapDeg((sol.facing - sol.approach) / DEG));
+  lines.push(`Field facing: ${turn === 0 ? 'the way you walked up' : `${turn > 0 ? '+' : ''}${turn}° from the way you walked up`}`);
+  lines.push(`Camera: ${K.pitch}° down, ${sol.cam.cam.dist.toFixed(1)} back${sol.cam.pulled ? ' (pulled in)' : ''}, ${sol.cam.cam.pos.y.toFixed(1)} up`);
+  if (sol.cam.orbit !== 0) lines.push(`Camera orbit: ${sol.cam.orbit > 0 ? '+' : ''}${sol.cam.orbit}°`);
+  if (sol.cam.cut.size > 0) lines.push(`Cut away: ${sol.cam.cut.size} box${sol.cam.cut.size === 1 ? '' : 'es'}`);
+  if (K.fixRing) {
+    const ring = ringResults();
+    const need = neededRadius();
+    const have = clearRadius();
+    lines.push(`A: homes and runs fit ${ring.filter((r) => r.ok).length}/16 approach angles`);
+    lines.push(`A: needs ${need.toFixed(2)} clear around the enemy, has ${Number.isFinite(have) ? have.toFixed(2) : '∞'}: a spec would ${have >= need ? 'pass' : 'fail'}`);
+  }
+  $('choices').innerHTML = lines.map((l) => `<li>${l}</li>`).join('');
+}
+
+function draw() {
+  const sol = solve();
+  drawTop(sol);
+  drawView(sol);
+  drawReadout(sol);
+}
+
+// ---------- Dragging ----------
+let dragging = null;
+const pointer = (e) => {
+  const r = top2d.getBoundingClientRect();
+  return S2W(((e.clientX - r.left) / r.width) * top2d.width, ((e.clientY - r.top) / r.height) * top2d.height);
+};
+top2d.addEventListener('pointerdown', (e) => {
+  const p = pointer(e);
+  const near = (q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.7;
+  if (near(spot.npc)) dragging = 'npc';
+  else if (near(spot.player)) dragging = 'player';
+  if (dragging) { top2d.setPointerCapture(e.pointerId); top2d.style.cursor = 'grabbing'; }
+});
+top2d.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const p = pointer(e);
+  spot[dragging] = { x: Math.round(p.x * 4) / 4, z: Math.round(p.z * 4) / 4 };
+  draw();
+});
+const stopDrag = () => { dragging = null; top2d.style.cursor = 'grab'; };
+top2d.addEventListener('pointerup', stopDrag);
+top2d.addEventListener('pointercancel', stopDrag);
+
+draw();
+</script>
+</body>
+</html>
