@@ -150,7 +150,7 @@ src/
 │  │  ├─ pause.spec.ts        # Pause, resume and quit-to-menu
 │  │  ├─ presses.spec.ts      # Presses on a frame with no tick wait for the next one, used once
 │  │  ├─ scene.spec.ts        # 2D scene movement, the whole grid walkable
-│  │  ├─ sceneDraw.spec.ts    # 2D scene drawing: bezel, then game area in logical units, no fade, no world under it
+│  │  ├─ sceneDraw.spec.ts    # 2D scene drawing: bezel, then game area in logical units, clipped to it, no fade, no world under it
 │  │  └─ timeOfDay.spec.ts    # Day clock: advances per tick, wraps, stands still when frozen
 │  └─ math/                   # Shared engine math logic
 │     ├─ aabb.ts              # Axis aligned bounding box
@@ -190,7 +190,7 @@ src/
 │  │  │  ├─ drawList.spec.ts  # Copies scratch matrices, keeps call order, pool reuse
 │  │  │  ├─ shadowMath.ts     # Light view-projection for the shadow map, texel-snapped
 │  │  │  ├─ shadowMath.spec.ts # Centering, overhead light, no shimmer as the focus moves
-│  │  │  ├─ scissorRect.ts    # fillRect's rect, logical units to whole GL scissor pixels
+│  │  │  ├─ scissorRect.ts    # fillRect's and clipToRect's rect, logical units to whole GL scissor pixels
 │  │  │  └─ scissorRect.spec.ts # Exact fit, y flip, letterbox bars, scaling, whole pixels
 │  │  ├─ input/
 │  │  │  ├─ webInput.ts       # Web input state management

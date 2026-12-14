@@ -282,6 +282,10 @@ export default class NullRenderer implements Renderer {
         // Draws nothing. Present so tests can spy on it, like clear
     }
 
+    public clipToRect(_x: number, _y: number, _width: number, _height: number): void {
+        // Clips nothing. Present so tests can spy on it, like fillRect
+    }
+
     public getViewportWidth(): number {
         // Stub implementation - return default canvas width
         return 800;

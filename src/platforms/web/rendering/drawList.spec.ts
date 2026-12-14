@@ -57,6 +57,22 @@ describe('DrawList', () => {
         expect(list.get(0).color.x).toBe(0.15);
     });
 
+    it('copies a clip\'s rect, so reused scratch values don\'t change it', () => {
+        const list = new DrawList(2);
+        const rect = {
+            x: 1, y: 2, width: 3, height: 4,
+        };
+
+        list.pushClip(rect);
+        rect.x = 99;
+
+        expect(list.size()).toBe(1);
+        expect(list.get(0).kind).toBe('clip');
+        expect(list.get(0).rect).toEqual({
+            x: 1, y: 2, width: 3, height: 4,
+        });
+    });
+
     it('reuses pooled commands after reset, and grows past capacity', () => {
         const list = new DrawList(1);
         const m = identity();

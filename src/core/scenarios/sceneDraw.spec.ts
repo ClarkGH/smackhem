@@ -16,6 +16,7 @@ import {
 type Draw =
     | { kind: 'clear'; r: number; g: number; b: number; a: number }
     | { kind: 'fillRect'; x: number; y: number; width: number; height: number; color: Vec3; viewProj: Float32Array }
+    | { kind: 'clip'; x: number; y: number; width: number; height: number; viewProj: Float32Array }
     | { kind: 'mesh' };
 
 /**
@@ -33,6 +34,11 @@ const recordDraws = (scenario: Scenario): Draw[] => {
     vi.spyOn(renderer, 'fillRect').mockImplementation((x, y, width, height, color) => {
         draws.push({
             kind: 'fillRect', x, y, width, height, color: { ...color }, viewProj: renderer.getViewProjection().slice(),
+        });
+    });
+    vi.spyOn(renderer, 'clipToRect').mockImplementation((x, y, width, height) => {
+        draws.push({
+            kind: 'clip', x, y, width, height, viewProj: renderer.getViewProjection().slice(),
         });
     });
     vi.spyOn(renderer, 'drawMesh').mockImplementation(() => {
@@ -67,7 +73,7 @@ describe('Drawing the scene - scenario (stub platform)', () => {
 
         scenario.tick();
 
-        expect(draws.filter((draw) => draw.kind !== 'mesh').map((draw) => {
+        expect(draws.filter((draw) => draw.kind === 'clear' || draw.kind === 'fillRect').map((draw) => {
             if (draw.kind !== 'fillRect') return draw;
             const {
                 kind, x, y, width, height, color,
@@ -142,5 +148,34 @@ describe('Drawing the scene - scenario (stub platform)', () => {
         scenario.tick();
 
         expect(draws.some((draw) => draw.kind === 'clear' || draw.kind === 'fillRect')).toBe(false);
+    });
+
+    it('clips to the game area once, after the bezel clear and the game-area fill, under the fill\'s projection', () => {
+        scenario.enterScene();
+        const draws = recordDraws(scenario);
+
+        scenario.tick();
+
+        const kinds = draws.filter((draw) => draw.kind !== 'mesh').map((draw) => draw.kind);
+        expect(kinds).toEqual(['clear', 'fillRect', 'clip']);
+        const fill = draws.find((draw) => draw.kind === 'fillRect');
+        const clip = draws.find((draw) => draw.kind === 'clip');
+        if (fill?.kind !== 'fillRect' || clip?.kind !== 'clip') throw new Error('No fill or no clip this frame');
+        expect({
+            x: clip.x, y: clip.y, width: clip.width, height: clip.height,
+        }).toEqual({
+            x: 0, y: 0, width: SCENE_WIDTH_PX, height: SCENE_HEIGHT_PX,
+        });
+        expect(clip.viewProj).toEqual(fill.viewProj);
+    });
+
+    it('never clips outside the scene', () => {
+        const draws = recordDraws(scenario);
+
+        scenario.tick();
+
+        // The world drew, so the frame ran and the check below means something
+        expect(draws.some((draw) => draw.kind === 'mesh')).toBe(true);
+        expect(draws.some((draw) => draw.kind === 'clip')).toBe(false);
     });
 });

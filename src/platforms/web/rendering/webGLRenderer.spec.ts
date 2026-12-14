@@ -4,7 +4,7 @@ import {
 import WebGLRenderer from './webGLRenderer';
 import type { Mat4 } from '../../../types/common';
 import { identity, orthographic } from '../../../core/math/mathHelpers';
-import { createFakeWebGL } from '../../../testing/fakeWebGL';
+import { createFakeWebGL, type FakeWebGL } from '../../../testing/fakeWebGL';
 
 // A frame as the render system drives it, with these meshes and nothing else.
 // The camera is set after beginFrame, as RenderSystem does
@@ -14,6 +14,24 @@ const drawFrame = (renderer: WebGLRenderer, draw: () => void, viewProj: Mat4 = i
     draw();
     renderer.endFrame();
 };
+
+// Whether the scissor test was on at each call to name, replaying every enable and disable recorded so far.
+// Calls must not be cleared between the frames being compared, or a scissor left on goes unseen.
+const scissorAt = (fake: FakeWebGL, name: string): boolean[] => {
+    let on = false;
+    const states: boolean[] = [];
+    fake.calls.forEach((call) => {
+        if (call.args[0] === fake.gl.SCISSOR_TEST && (call.name === 'enable' || call.name === 'disable')) on = call.name === 'enable';
+        if (call.name === name) states.push(on);
+    });
+    return states;
+};
+
+// The rect the scissor was last set to, in GL's pixels
+const lastScissor = (fake: FakeWebGL): unknown[] | undefined => fake.calls.filter((call) => call.name === 'scissor').at(-1)?.args;
+
+// The scene's projection: 800 x 600 logical units, y down
+const SCENE_ORTHO = orthographic(0, 800, 600, 0, 0.1, 100);
 
 describe('WebGLRenderer on a fake GL context', () => {
     it('sets itself up without a real GPU', () => {
@@ -119,8 +137,10 @@ describe('WebGLRenderer on a fake GL context', () => {
         const fillClear = names.lastIndexOf('clearColor');
         expect(fake.calls[fillClear].args).toEqual([0.5, 0.25, 0, 1]);
         expect(fillClear).toBeGreaterThan(at('scissor'));
-        const scissorOff = fake.calls.findIndex((call) => call.name === 'disable' && call.args[0] === gl.SCISSOR_TEST);
+        // After the fill, not beginFrame's backstop
+        const scissorOff = fake.calls.findIndex((call, i) => i > fillClear && call.name === 'disable' && call.args[0] === gl.SCISSOR_TEST);
         expect(scissorOff).toBeGreaterThan(fillClear);
+        expect(scissorAt(fake, 'clearColor').at(-1)).toBe(true);
     });
 
     it('replays a clear and a fill in the order they were called', () => {
@@ -175,6 +195,111 @@ describe('WebGLRenderer on a fake GL context', () => {
         drawFrame(renderer, () => {});
 
         expect(fake.count('bindFramebuffer')).toBe(0);
+    });
+});
+
+describe('WebGLRenderer.clipToRect on a fake GL context', () => {
+    it('clips every draw after it to the rect, in whole pixels with y flipped for GL', () => {
+        const fake = createFakeWebGL(800, 600);
+        const renderer = new WebGLRenderer(fake.canvas);
+        const cube = renderer.createCubeMesh(1);
+
+        drawFrame(renderer, () => {
+            renderer.clear(0.15, 0.15, 0.15, 1);
+            renderer.clipToRect(100, 50, 200, 100);
+            renderer.drawMesh(cube, identity(), { x: 1, y: 1, z: 1 });
+        }, SCENE_ORTHO);
+
+        expect(scissorAt(fake, 'drawArrays')).toEqual([true]);
+        expect(lastScissor(fake)).toEqual([100, 450, 200, 100]);
+    });
+
+    it('turns the clip off before the next frame: its first clear and every draw are whole-canvas', () => {
+        const fake = createFakeWebGL(800, 600);
+        const renderer = new WebGLRenderer(fake.canvas);
+        const cube = renderer.createCubeMesh(1);
+        drawFrame(renderer, () => {
+            renderer.clear(0.15, 0.15, 0.15, 1);
+            renderer.clipToRect(100, 50, 200, 100);
+            renderer.drawMesh(cube, identity(), { x: 1, y: 1, z: 1 });
+        }, SCENE_ORTHO);
+        // The clip was on, so the checks below mean something
+        expect(scissorAt(fake, 'drawArrays')).toEqual([true]);
+        const clipped = { clears: fake.count('clear'), draws: fake.count('drawArrays') };
+
+        // A world frame: sky and a mesh, no clip
+        drawFrame(renderer, () => renderer.drawMesh(cube, identity(), { x: 1, y: 1, z: 1 }));
+
+        expect(scissorAt(fake, 'clear').slice(clipped.clears)).not.toContain(true);
+        expect(scissorAt(fake, 'drawArrays').slice(clipped.draws)).not.toContain(true);
+    });
+
+    it('keeps the clip on after a fill, instead of the fill turning the scissor off', () => {
+        const fake = createFakeWebGL(800, 600);
+        const renderer = new WebGLRenderer(fake.canvas);
+        const cube = renderer.createCubeMesh(1);
+
+        drawFrame(renderer, () => {
+            renderer.clear(0.15, 0.15, 0.15, 1);
+            renderer.clipToRect(100, 50, 200, 100);
+            renderer.fillRect(0, 0, 800, 600, { x: 0, y: 0, z: 0 });
+            renderer.drawMesh(cube, identity(), { x: 1, y: 1, z: 1 });
+        }, SCENE_ORTHO);
+
+        expect(scissorAt(fake, 'drawArrays')).toEqual([true]);
+        expect(lastScissor(fake)).toEqual([100, 450, 200, 100]);
+    });
+
+    it('replaces the clip on a second call, rather than intersecting the two', () => {
+        const fake = createFakeWebGL(800, 600);
+        const renderer = new WebGLRenderer(fake.canvas);
+        const cube = renderer.createCubeMesh(1);
+
+        drawFrame(renderer, () => {
+            renderer.clear(0.15, 0.15, 0.15, 1);
+            renderer.clipToRect(100, 50, 200, 100);
+            renderer.clipToRect(0, 0, 400, 300);
+            renderer.drawMesh(cube, identity(), { x: 1, y: 1, z: 1 });
+        }, SCENE_ORTHO);
+
+        expect(scissorAt(fake, 'drawArrays')).toEqual([true]);
+        expect(lastScissor(fake)).toEqual([0, 300, 400, 300]);
+    });
+
+    it('never runs the shadow depth pass clipped, even in a frame that clips', () => {
+        const fake = createFakeWebGL(800, 600);
+        const renderer = new WebGLRenderer(fake.canvas);
+        const cube = renderer.createCubeMesh(1);
+        const origin = { x: 0, y: 0, z: 0 };
+        const clippedShadowFrame = (): void => drawFrame(renderer, () => {
+            renderer.setShadowCaster({ x: 0, y: 1, z: 0 }, 1, origin);
+            renderer.clipToRect(100, 50, 200, 100);
+            renderer.drawMesh(cube, identity(), { x: 1, y: 1, z: 1 });
+        }, SCENE_ORTHO);
+
+        // Twice, so the second depth pass follows a frame that ended clipped
+        clippedShadowFrame();
+        clippedShadowFrame();
+
+        // The replay's mesh was clipped, so the check below means something
+        expect(scissorAt(fake, 'drawArrays')).toContain(true);
+        expect(fake.count('bindFramebuffer')).toBeGreaterThan(0);
+        expect(scissorAt(fake, 'bindFramebuffer')).not.toContain(true);
+    });
+
+    it('never turns the scissor on in a frame with no clip, outside a fill', () => {
+        const fake = createFakeWebGL(800, 600);
+        const renderer = new WebGLRenderer(fake.canvas);
+        const cube = renderer.createCubeMesh(1);
+
+        drawFrame(renderer, () => {
+            renderer.clear(0.15, 0.15, 0.15, 1);
+            renderer.fillRect(0, 0, 800, 600, { x: 0, y: 0, z: 0 });
+            renderer.drawMesh(cube, identity(), { x: 1, y: 1, z: 1 });
+        }, SCENE_ORTHO);
+
+        expect(fake.calls.filter((call) => call.name === 'enable' && call.args[0] === fake.gl.SCISSOR_TEST)).toHaveLength(1);
+        expect(scissorAt(fake, 'drawArrays')).toEqual([false]);
     });
 });
 

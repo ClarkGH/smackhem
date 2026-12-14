@@ -355,6 +355,8 @@ export default class RenderSystem {
             // for the iris wipe to draw later (scene spike, Later-phase notes)
             this.renderer.clear?.(SCENE_BEZEL_COLOR.x, SCENE_BEZEL_COLOR.y, SCENE_BEZEL_COLOR.z, 1);
             this.renderer.fillRect?.(0, 0, SCENE_WIDTH_PX, SCENE_HEIGHT_PX, SCENE_GAME_AREA_COLOR);
+            // After the clear and the fill, which cover the bezel: everything from here stays inside the game area
+            this.renderer.clipToRect?.(0, 0, SCENE_WIDTH_PX, SCENE_HEIGHT_PX);
 
             if (partyMemberTexture1) {
                 const spriteSize = SCENE_TILE_SIZE;

@@ -61,4 +61,6 @@ export interface Renderer {
     getWireframeEnabled?(): boolean;
     // Logical units under the current setViewProjection, which must be orthographic; x, y is the top-left corner
     fillRect?(_x: number, _y: number, _width: number, _height: number, _color: Vec3): void;
+    // Same units as fillRect. Clips every later draw this frame. A second call replaces the clip; the frame's end turns it off.
+    clipToRect?(_x: number, _y: number, _width: number, _height: number): void;
 }

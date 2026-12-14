@@ -292,6 +292,18 @@ export default class WebGLRenderer implements Renderer {
         x: 0, y: 0, width: 0, height: 0,
     };
 
+    // clipToRect's rect in pixels, the same way
+    private readonly clipScissor: ScissorRect = {
+        x: 0, y: 0, width: 0, height: 0,
+    };
+
+    // The clip in effect during replay. Set by a clip command, off again at the end of the replay and in beginFrame.
+    private readonly clip: ScissorRect = {
+        x: 0, y: 0, width: 0, height: 0,
+    };
+
+    private clipOn = false;
+
     // Copied in by setShadowCaster once per frame, after beginFrame resets the strength. Strength 0 skips the depth pass.
     private readonly shadowDirection: Vec3 = { x: 0, y: 1, z: 0 };
 
@@ -1054,6 +1066,8 @@ ${LIGHT_CARD_GLSL}
     }
 
     public beginFrame(): void {
+        // A backstop for endFrame's: a scissor left on would clip this clear to the last frame's rect
+        this.endClip();
         // Update viewport in case canvas was resized
         this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
         // This frame's horizon color, set by setSky just before. The sky pass draws over it;
@@ -1224,10 +1238,15 @@ ${LIGHT_CARD_GLSL}
                 case 'fillRect':
                     this.fillRectNow(cmd.rect, cmd.color);
                     break;
+                case 'clip':
+                    this.clipNow(cmd.rect);
+                    break;
                 default:
                     break;
             }
         }
+        // The clip ends with the frame, so nothing in core has to turn it off
+        this.endClip();
 
         gl.activeTexture(gl.TEXTURE0 + SHADOW_TEXTURE_UNIT);
         gl.bindTexture(gl.TEXTURE_2D, null);
@@ -2188,14 +2207,43 @@ ${FOG_GLSL}
         this.drawList.pushFillRect(this.fillScissor, color);
     }
 
-    // A clear limited to the rect: one flat color, no shader or mesh needed
+    // Like fillRect, the rect goes to pixels now, under this call's view projection
+    public clipToRect(x: number, y: number, width: number, height: number): void {
+        logicalRectToScissor(this.viewProj, x, y, width, height, this.canvas.width, this.canvas.height, this.clipScissor);
+        this.drawList.pushClip(this.clipScissor);
+    }
+
+    // Replaces any clip already on (scene spike 1.1a: replace, not intersect)
+    private clipNow(rect: Readonly<ScissorRect>): void {
+        this.clip.x = rect.x; this.clip.y = rect.y;
+        this.clip.width = rect.width; this.clip.height = rect.height;
+        this.clipOn = true;
+        this.setScissor(this.clip);
+    }
+
+    private endClip(): void {
+        this.clipOn = false;
+        this.setScissor(null);
+    }
+
+    // A clear limited to the rect: one flat color, no shader or mesh needed. Puts the clip back after, if one is on.
     private fillRectNow(rect: Readonly<ScissorRect>, color: Readonly<Vec3>): void {
         const { gl } = this;
-        gl.enable(gl.SCISSOR_TEST);
-        gl.scissor(rect.x, rect.y, rect.width, rect.height);
+        this.setScissor(rect);
         gl.clearColor(color.x, color.y, color.z, 1);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.disable(gl.SCISSOR_TEST);
+        this.setScissor(this.clipOn ? this.clip : null);
+    }
+
+    // The only place the scissor changes, so it can't be left on by a call that forgot the clip. null turns it off.
+    private setScissor(rect: Readonly<ScissorRect> | null): void {
+        const { gl } = this;
+        if (!rect) {
+            gl.disable(gl.SCISSOR_TEST);
+            return;
+        }
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(rect.x, rect.y, rect.width, rect.height);
     }
 
     public getViewportWidth(): number {

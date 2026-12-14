@@ -1,17 +1,17 @@
 import type { Mat4, Vec3 } from '../../../types/common';
 import type { ScissorRect } from './scissorRect';
 
-export type DrawKind = 'mesh' | 'texturedQuad' | 'screenQuad' | 'clear' | 'fillRect';
+export type DrawKind = 'mesh' | 'texturedQuad' | 'screenQuad' | 'clear' | 'fillRect' | 'clip';
 
 // One pooled struct for every kind; each kind reads only the fields it fills
 export interface DrawCommand {
     kind: DrawKind;
-    id: string; // mesh or texture id ('' for clear and fillRect)
+    id: string; // mesh or texture id ('' for clear, fillRect and clip)
     matrix: Mat4; // model (mesh, texturedQuad) or full transform (screenQuad)
     color: Vec3; // mesh color, clear rgb, or fill color
     normal: Vec3; // texturedQuad lighting normal
     alpha: number; // clear alpha
-    rect: ScissorRect; // fillRect, already in pixels
+    rect: ScissorRect; // fillRect and clip, already in pixels
     isLightSource: boolean;
 }
 
@@ -90,6 +90,12 @@ export default class DrawList {
         cmd.rect.x = rect.x; cmd.rect.y = rect.y;
         cmd.rect.width = rect.width; cmd.rect.height = rect.height;
         copyVec3(color, cmd.color);
+    }
+
+    public pushClip(rect: Readonly<ScissorRect>): void {
+        const cmd = this.next('clip', '');
+        cmd.rect.x = rect.x; cmd.rect.y = rect.y;
+        cmd.rect.width = rect.width; cmd.rect.height = rect.height;
     }
 
     private next(kind: DrawKind, id: string): DrawCommand {
