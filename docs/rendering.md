@@ -1,5 +1,7 @@
 # Rendering Layer (Portable by Design)
 
+How the game is drawn. Core decides what should be on screen (meshes, sprites, light, sky and shadows), and the renderer turns that into GPU calls. So moving to a new platform means writing a new renderer, not changing the game.
+
 ## Table of Contents
 
 - [Renderer Interface](#renderer-interface)
@@ -9,7 +11,7 @@
 - [Lighting System](#lighting-system)
   - [Directional Light Direction](#directional-light-direction)
   - [Lambertian Diffuse Lighting](#lambertian-diffuse-lighting)
-  - [Final Lighting Calculation](#final-lighting-calculation)
+  - [Lighting Calculation](#lighting-calculation)
   - [Normal Transformation](#normal-transformation)
   - [Normal Calculation from Triangle](#normal-calculation-from-triangle)
 - [Day/Night Lighting Cycle](#daynight-lighting-cycle)
@@ -26,7 +28,7 @@
   - [Sampling: Acne, Peter-Panning and Soft Edges](#sampling-acne-peter-panning-and-soft-edges)
   - [Billboards](#billboards)
   - [Known Limits](#known-limits)
-- [2D Sprite Rendering (Instance Characters)](#2d-sprite-rendering-instance-characters)
+- [2D Sprite Rendering (Billboards)](#2d-sprite-rendering-billboards)
   - [Renderer Interface Extension](#renderer-interface-extension-1)
   - [Implementation Details](#implementation-details)
   - [Sprite Lighting](#sprite-lighting)
@@ -37,7 +39,7 @@
 
 ## Renderer Interface
 
-The renderer explicitly owns rendering.
+The renderer explicitly owns rendering. The core of the interface is below; the full list is in [services/renderer.ts](../src/services/renderer.ts).
 
 ```typescript
 interface Renderer {
@@ -161,7 +163,7 @@ The lighting system supports a deterministic sun/moon cycle that rotates light d
 - Core tracks accumulated simulation time (fixed timestep)
 - Parameters are passed to renderer via optional service interface methods
 - Renderer implementation applies these values in shaders
-- The day phase (`dayPhaseAt`: day from 06:00 to 19:00, night otherwise) is announced as `day_phase_changed` for the ambient bed ([events.md](audio.md#ambience-and-the-day-phase)). It follows simulation time, so the Debug time-of-day override, which only changes what's drawn, doesn't switch it
+- The day phase (`dayPhaseAt`: day from 06:00 to 19:00, night otherwise) is announced as `day_phase_changed` for the ambient bed ([Audio](audio.md#ambience-and-the-day-phase)). It follows simulation time, so the Debug time-of-day override, which only changes what's drawn, doesn't switch it
 
 ### Physical Sun/Moon Rules
 
@@ -195,7 +197,7 @@ The lighting system supports a deterministic sun/moon cycle that rotates light d
 
 ```typescript
 interface Renderer {
-    // Single Light methods
+    // Not called by core; only the null renderer has them
     setLightDirection?(_direction: Vec3): void;
     setLightColor?(_color: Vec3): void;
     // In-use light setters, utilizing celestial bodies overhead for light
@@ -331,7 +333,6 @@ The sun and moon are part of the sky: discs drawn **in the sky shader**, after t
   - Celestial objects, transforms, colors, and directions are all pre-allocated
   - Inline normalization avoids calling allocation-heavy helper functions
 - All values are computed fresh each frame (no caching needed, pure functions)
-- Celestial meshes (sun sphere) are created once and reused
 - No horizon clamping - sun can go below horizon for debugging
 
 ## Sky
@@ -339,7 +340,7 @@ The sun and moon are part of the sky: discs drawn **in the sky shader**, after t
 The sky is **sky state**, not lighting (R-3): core works out what it should be, the renderer draws it. Each frame core sends four colors (horizon, upper, zenith, and a glow for the sun's side) and the sun's direction.
 
 - **Sky pass** (renderer): one triangle larger than the screen, drawn first in the lit replay with no depth test or write, so everything draws over it. Each pixel's exact view direction comes from un-projecting the near and far planes with `inverse(viewProj)`.
-- **`skyColor(viewDir)`** (`SKY_COLOR_GLSL`, shared so fog can reuse it): horizon → upper by `HORIZON_BAND` (view height 0.25), upper → zenith above that, horizon color below the horizon. The glow has two parts: a **halo** centered on the sun (`HALO_POWER`), so it rises and sets with it, and a wide **band** along the horizon on the sun's compass side (`BAND_POWER`, `BAND_HEIGHT`, `BAND_STRENGTH`). It's **screen**-blended (`color + glow × amount × (1 − color)`), so it tints toward the glow color without clipping to white, and black glow still adds nothing. (A first version weighted the whole glow toward the horizon: since the sun rises straight up, the bright spot stayed pinned to the horizon as the sun climbed, and adding it clipped to a flat white patch.)
+- **`skyColor(viewDir)`** (`SKY_COLOR_GLSL`, shared so fog can reuse it): horizon → upper by `HORIZON_BAND` (view height 0.25), upper → zenith above that, horizon color below the horizon. The glow has two parts: a **halo** centered on the sun (`HALO_POWER`), so it rises and sets with it, and a wide **band** along the horizon on the sun's compass side (`BAND_POWER`, `BAND_HEIGHT`, `BAND_STRENGTH`). It's **screen**-blended (`color + glow × amount × (1 − color)`), so it tints toward the glow color without clipping to white, and black glow still adds nothing.
 - `beginFrame` still clears to `horizon` as a fallback.
 
 ### Clouds
@@ -383,7 +384,7 @@ Drawn in the sky pass's `main`, **not** in `skyColor()`, so fog (which will reus
 6. **Speckle-in:** a star shows once the palette's `stars` value passes `(1 − brightness) × 0.85`, fading in over 0.15. Bright stars come out first at dusk and leave last at dawn; the faintest are fully in exactly at full night (`stars` = 1).
 7. **Horizon:** stars thin out over the lowest 0.15 of view height and never appear below the horizon.
 
-Tunable in the shader: `STAR_GRID` 32, `STAR_DENSITY` 0.24 (about 700 above the horizon), `STAR_HORIZON_FADE`, `STAR_FADE_RANGE`. (A first version measured the dots in face coordinates: faces seen at an angle squashed them into dashes, so they're measured in view-direction space.)
+Tunable in the shader: `STAR_GRID` 32, `STAR_DENSITY` 0.24 (about 700 above the horizon), `STAR_HORIZON_FADE`, `STAR_FADE_RANGE`. Dots are measured in view-direction space, so faces seen at an angle don't squash them into dashes.
 
 - **Palette** (`core/lighting/skyPalette.ts`): `SKY_KEYS` is a circular table of art-directed values by time of day, a `TimeOfDayPalette` per key: the sky (horizon, upper, zenith, glow), the light (`sunLight`, `moonLight`, `ambient`), the sun's disc (`sunDisc`), the clouds' three tones (`cloudLight`, `cloudMid`, `cloudShadow`) and `stars`. `paletteAt` blends them all with the same segment and blend, so they move together. `EnvironmentSystem` evaluates it once per update; `RenderSystem` copies the sky fields from there, so the sky and the lighting always come from the same evaluation. Night holds from 20:00 to 05:00, dawn is at 06:00, the day's sky holds from 07:30 to 16:30, then sunset at 18:00 and dusk at 19:00. Daylight is the exception within the day: warm cream at 07:30 and 16:30, near-white at a 12:00 `noon` key, so it warms gradually away from high noon. The sun's disc is always golden (`sunDisc`, colors from colorguide.org/sun), never white. `paletteAt` smoothsteps from the last key at or before the time to the next, measuring forward across midnight. A hold is two neighboring keys with the same color. Dawn and sunset sit where the sun crosses the horizon, which the spec checks against `EnvironmentSystem`.
 - **To the renderer**: `RenderSystem` fills a `SkyState` (palette colors, plus the sun's direction: always the sun, even below the horizon, never the shadow caster, which switches to the moon at night) and calls `setSky` **before** `beginFrame`, every frame and in every mode. `beginFrame` then clears to it, so the color always belongs to the current frame. In `scene_2d` the scene's own `clear()` draws over it.
@@ -456,9 +457,9 @@ A billboard faces the camera, but casts from a card that faces the light (so its
 - **Sprites have almost no shadow at noon**: a flat card seen from straight above casts a line. Combatants can get a blob shadow under them, behind a Debug toggle and off by default: it's an ordinary lit mesh, not a blended shadow, so it reads as a dark puck until the renderer can blend it.
 - **One map**: if shadows far from the camera look blocky, cascaded shadow maps (several maps at increasing distance) are the usual upgrade.
 
-## 2D Sprite Rendering (Instance Characters)
+## 2D Sprite Rendering (Billboards)
 
-The renderer supports 2D sprite rendering for instance characters (party members, NPCs, enemies). Sprites are rendered as textured quads with billboard orientation in the 3D scene.
+The renderer draws 2D sprites for NPCs, combatants and the instance circle. They're textured quads, turned to face the camera in the 3D scene.
 
 ### Renderer Interface Extension
 
@@ -476,7 +477,7 @@ interface Renderer {
 - **Texture Loading**: Assets are requested by logical ID (e.g., `'circle_sleep_1'`), not file paths (compliant with RULE A-1)
 - **Texture Format**: RGBA images with alpha channel for transparency
 - **Alpha Blending**: Enabled for sprite rendering (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`)
-- **Billboard Calculation**: Sprites are oriented to face the camera while remaining vertical (calculated on CPU)
+- **Billboard Calculation**: Worked out on the CPU in `RenderSystem`. Upright by default; the Debug screen's Tilt Billboards also leans them back to face the camera.
 - **Positioning**: Sprites use 3D world positions (typically on floor plane, Y=0)
 - **Quad Geometry**: Unit quad on XZ plane (Y=0), scaled by size parameter
 
@@ -489,7 +490,7 @@ vec3 diffuse = (u_sunColor + u_moonColor) * sampleShadow(v_lightClip, BILLBOARD_
 vec3 finalColor = textureColor * (u_ambientIntensity + diffuse);
 ```
 
-Earlier, sprites used the direction to the camera as their normal. Standing on a sprite's sunny side then turned it ambient-only, and its brightness changed as you walked around it. A flat sprite has no real facing, so its brightness shouldn't depend on the camera. The `normal` passed to `drawTexturedQuad` is now only the fallback card when the light is straight overhead.
+The `normal` passed to `drawTexturedQuad` is only the fallback card when the light is straight overhead.
 
 ### Sprite Art
 
@@ -502,10 +503,8 @@ A sprite's image is stretched over a square card `size` world units across, anch
 
 ### Architecture
 
-- Sprite rendering is managed by the instance system (`core/instance.ts`)
-- Individual sprite state is tracked in `InstanceCharacter` (`core/instanceCharacter.ts`)
-- Billboard transform calculation happens in game loop before rendering
-- All GPU operations (texture loading, shader management, rendering) are encapsulated in the renderer backend
+- `RenderSystem` (`core/lighting/renderSystem.ts`) builds each billboard's transform: NPCs in the world, combatants in a fight, and the instance circle.
+- The renderer only loads textures and draws the quads. All GPU work stays inside it.
 
 ## Key Rule: gl.* never leaks upward
 
