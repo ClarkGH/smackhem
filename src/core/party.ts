@@ -6,8 +6,8 @@
  * - Party-wide behaviors
  * - Party member offsets/positions relative to leader
  *
- * Note: Individual party member state (position, sprite, collision) is managed
- * by the instance system via InstanceCharacter.
+ * Note: Individual party member state (position, sprite, collision) isn't designed yet.
+ * The instance has one character so far, at GameState.instanceCharacterPosition.
  */
 
 // TODO: Implement party system

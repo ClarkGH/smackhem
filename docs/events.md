@@ -9,7 +9,7 @@
     - [The Event Bus](#the-event-bus)
         - [Synchronous Events](#synchronous-events)
         - [Async and Multi-threaded Events](#async-and-multi-threaded-events)
-        - [Double-buffered events](#double-buffered-events)
+        - [Double-buffered Queue](#double-buffered-queue)
         - [MPSC Queue](#mpsc-queue)
     - [Global State management](#global-state-management)
 - [Event Reference](#event-reference)
@@ -140,8 +140,6 @@ interface EventBus {
     ): () => void;
 }
 ```
-
-To avoid execution stalls, 
 
 #### Async and Multi-threaded Events
 

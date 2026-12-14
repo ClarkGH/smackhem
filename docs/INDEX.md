@@ -7,7 +7,8 @@
 
 - [Overview](#overview)
 - [Inspired by](#inspired-by)
-- [Shared features](#shared-features)
+- [Open source code available to the public](#open-source-code-available-to-the-public)
+- [Private source code](#private-source-code)
 - [The MVP Vision](#the-mvp-vision)
 - [TBD / Next steps](#tbd--next-steps)
 - [Navigation](#navigation)

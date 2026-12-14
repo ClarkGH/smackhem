@@ -197,7 +197,7 @@ The lighting system supports a deterministic sun/moon cycle that rotates light d
 
 ```typescript
 interface Renderer {
-    // Not called by core; only the null renderer has them
+    // Reserved for upcoming light sources; not called yet, and WebGL doesn't implement them
     setLightDirection?(_direction: Vec3): void;
     setLightColor?(_color: Vec3): void;
     // In-use light setters, utilizing celestial bodies overhead for light

@@ -158,7 +158,7 @@ Quaternions must be unit quaternions (length = 1) for rotation:
 ```text
 length = sqrt(x² + y² + z² + w²)
 q_normalized = {x/length, y/length, z/length, w/length}
-```Game State logic
+```
 
 **Quaternion Multiplication**
 Composing two rotations: `q_result = q_a * q_b`
