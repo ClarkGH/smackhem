@@ -75,6 +75,16 @@ Toggleable, never needed to play (Rule D-1).
 
 The Debug screen's rows are explained where they're used: Wireframe, Shadows, Shadow Bias and Time of Day in [Rendering](rendering.md#shadows), the billboard, blob shadow and battle camera and layout rows in [Battle](battle.md#debug). **Enter 2D Scene** opens the 2D scene, and Interact leaves it.
 
+**Not built yet.** Each gets a spike first, to weigh its trade-offs:
+
+- **Show Collision:** draw every collision box, walls and NPCs, as a wireframe.
+- **Start Fight:** start `debug_crowd`, `debug_boss` or `debug_cornered` from the Debug screen.
+- **Day speed:** run the day clock at ×10 or ×60, with the simulation tick unchanged.
+- **Free cam:** a dev camera with full control. `PlayerIntent.toggleCamera` is reserved for it.
+- **Pause and step:** freeze the simulation and advance it one tick at a time.
+- **Per-system timings:** they need a clock, which core can't read (T-2), so they'd live in the platform.
+- **A console with typed commands:** keyboard-only, which breaks controller-first (I-2). The Debug screen covers the same ground.
+
 ## Open Questions
 
 - **The mode toggles are temporary.** Eventually world events will start instances and 2D scenes, not buttons:
