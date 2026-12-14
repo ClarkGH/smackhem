@@ -93,7 +93,7 @@ Each `scene_2d` frame, in `RenderSystem`:
 1. `setViewProjection` with the scene's orthographic projection: logical units, y down, (0, 0) at the game area's top-left.
 2. `clear` to the bezel color. A frame that opens with a clear skips the sky pass, which would paint over it.
 3. `fillRect` the game area black.
-4. `clipToRect` the game area. Every draw after it this frame stays inside.
+4. `clipToRect` the game area. Every draw after it this frame stays inside, except `fillRect`, which sets its own rect.
 5. The scene's sprites.
 
 **The clip's rules:**
