@@ -1,11 +1,13 @@
 # Portability Enforcement Rules
 
+The rules that keep the game portable: core never touches the browser, the GPU, a clock or a file path directly, so the same game code can run on desktop, console or native later. Lint catches some breaks; the rest are caught in review.
+
 ## Table of Contents
 
 - [Purpose](#purpose)
 - [The Prime Directive](#the-prime-directive)
 - [Layer Boundaries (Hard Rule)](#layer-boundaries-hard-rule)
-  - [Core (Portable Forever)](#core-portable-forever)
+  - [Core (Intentionally Portable)](#core-intentionally-portable)
   - [Services (Abstract Interfaces)](#services-abstract-interfaces)
   - [Backends (Replaceable)](#backends-replaceable)
 - [Rendering Enforcement Rules](#rendering-enforcement-rules)
@@ -66,7 +68,8 @@ Examples:
 - Renderer
 - Input
 - Clock
-- AssetLoader
+- ChunkSource (finds and reads chunk files)
+- Storage
 
 Services:
 
@@ -96,7 +99,7 @@ Backends:
 Allowed:
 
 ```typescript
-renderer.drawMesh(mesh, transform);
+renderer.drawMesh(mesh, model, color);
 ```
 
 Forbidden:
@@ -274,7 +277,9 @@ Allowed:
 - Traditional `for` loops with indices
 - `while` loops
 
-Reason: Iterator/generator syntax requires regenerator-runtime polyfill, which adds overhead and complexity. Console ports may not support this runtime, and it violates the "no hidden dependencies" principle.
+`pnpm lint` catches `for...of` (airbnb-base's `no-restricted-syntax`). Generators aren't linted, so review catches those.
+
+Reason: a plain indexed loop maps 1:1 to C++, so core translates line by line when it's ported to native.
 
 ## Asset Loading Rules
 
@@ -283,7 +288,8 @@ Reason: Iterator/generator syntax requires regenerator-runtime polyfill, which a
 Allowed:
 
 ```typescript
-AssetLoader.loadMap("overworld_01")
+renderer.loadTexture("circle_sleep_1")
+chunkSource.fetchChunkJSON(0, 0)
 ```
 
 Forbidden:
@@ -351,4 +357,5 @@ Break them knowingly. With intent and not ignorance.
 - **[Controls](controls.md)** - Keyboard, mouse and controller bindings
 - **[Data Formats](data-formats.md)** - Chunk, settings, and save data formats
 - **[Project Structure](project-structure.md)** - Code organization and project structure
+- **[Performance](performance.md)** - Code size and boot time on every commit: method, results, limits
 - **[Porting Strategy](porting-strategy.md)** - Porting approach, learning path, and publishing
