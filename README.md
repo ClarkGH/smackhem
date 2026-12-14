@@ -31,7 +31,7 @@ It's been over 5 years of studying 3D. I can now say I've "put a pin" on quatern
 │  ├─ main.ts        # entrypoint
 │  ├─ core/          # engine core systems (camera, collision, gameLoop, world, etc.)
 │  ├─ platforms/     # platform specific code (web, stub, cpu)
-│  ├─ services/      # services (renderer, input, clock, assetLoader)
+│  ├─ services/      # service interfaces (renderer, input, clock, audio, storage, chunkSource, etc.)
 │  └─ types/         # common types
 ├─ /public           # static assets
 │  ├─ chunks/        # chunk JSON files (offset-based naming: 10000_10000.json)
@@ -53,7 +53,7 @@ Minimalism is key, following YAGNI principles.
 2. Typescript - Language of choice
 3. Vite - Building/Bundling
 4. Vitest - Unit testing
-5. ESLint/Prettier/AirBnB - Formatting
+5. ESLint/AirBnB - Linting and formatting
 6. Node.js/pnpm - Package management
 7. JSON - Map/Chunk/Asset metadata
 8. Math - Custom Vec2/Vec3/Mat4
@@ -67,9 +67,9 @@ Minimalism is key, following YAGNI principles.
 Expect a blank field, without sounds, and with potential errors. Some public assets may be required. You have the ingredients, bake a pie with your own impressive creativity. If you don't understand the idiom, maybe find someone technical and creative, instead.
 
 - Install dependencies (node/pnpm)
-- `$ pnpm install && pnpm build && pnpm vite`
+- `$ pnpm install && pnpm dev:web`
 - Debug and run via browser. The game fills the window and boots into a start-up menu: arrow keys or WASD to move, Enter to choose. See [Controls](docs/controls.md)
 - There are assets not included
   - To add collision/field objects, create chunk JSON files in `public/chunks/`. See [Data Formats](docs/data-formats.md) for chunk file format and naming conventions
-  - To add the missing `circle-sleep00.png` asset, add whatever png you want into `public/assets/images` and rename it to match
+  - Sprites go in `public/assets/images/`, named by asset ID: `circle_sleep_1.png` for the player, plus whatever `sprite` IDs your chunk files use (e.g. `evil_circle_idle_1.png`). Any square png works, see [Sprite Art](docs/rendering.md#sprite-art)
   - Audio will not function without matching xyz file-names and audioIds, following the event bus' conventions. Expected files in `public/assets/audio/`: `ambient_day.ogg`, `ambient_night.ogg`, `music_field.ogg`, `music_battle.ogg`, `music_game_over.ogg`, `sfx_battle_start.ogg`, `sfx_hit.ogg`, `sfx_defeated.ogg` and `ui_menu_select.ogg` ([what plays them](docs/audio.md#sounds-and-files)). All are placeholders and subject to change. Missing ones are logged and the game runs without them
