@@ -84,6 +84,8 @@ src/
 │  ├─ overheadOverlays.ts     # Places the speech bubble and interact prompt over NPCs' heads
 │  ├─ party.ts                # Party logic
 │  ├─ scene.ts                # Scene system
+│  ├─ world3D.ts              # World system: day clock, look, movement and collision
+│  ├─ world3D.spec.ts         # Dawn announced once, pitch clamp, stopping at a wall, camera synced in place
 │  ├─ world.ts                # World and chunking logic, hidden NPCs, duplicate NPC id warning
 │  ├─ world.spec.ts           # Boundary walls between chunks, cached mesh/NPC/collision lists
 │  ├─ audio/

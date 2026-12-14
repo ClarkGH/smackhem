@@ -9,15 +9,9 @@ import type { DisplayCapabilities } from '../services/display';
 import type { TypeSafeEventBus } from './events';
 import {
     createCamera,
-    PLAYER_SPEED,
-    PLAYER_HEIGHT,
-    PLAYER_RADIUS,
-    flatForwardInto,
-    flatRightInto,
     type Camera,
 } from './camera';
 import {
-    resolveCollision,
     createCollisionContext,
     type CollisionContext,
 } from './collision';
@@ -40,7 +34,8 @@ import {
     type DebugSettings,
 } from './settings/debugSettings';
 import { battleCameraInto } from './battle/battleField';
-import EnvironmentSystem, { DAY_LENGTH_SECONDS, dayPhaseAt } from './lighting/environment';
+import EnvironmentSystem from './lighting/environment';
+import World3DSystem, { type LookDelta } from './world3D';
 import RenderSystem from './lighting/renderSystem';
 import InteractionSystem, { type Interactor } from './interaction';
 import OverheadOverlays from './overheadOverlays';
@@ -91,6 +86,8 @@ export class GameLoop {
     private scene2DSystem: Scene2DSystem;
 
     private instance3DSystem: Instance3DSystem;
+
+    private world3DSystem: World3DSystem;
 
     private menuSystem: MenuSystem;
 
@@ -180,15 +177,11 @@ export class GameLoop {
     // Pre-allocated scratch fields
     private readonly wallDebugTransform: Mat4 = identity();
 
-    // Filled in place on every moving tick (M-1)
-    private readonly moveForward: Vec3 = { x: 0, y: 0, z: -1 };
+    // Filled in place every tick, in every mode (M-1)
+    private readonly tickLook: LookDelta = { yaw: 0, pitch: 0 };
 
-    private readonly moveRight: Vec3 = { x: 1, y: 0, z: 0 };
-
-    private readonly proposedMovement: Vec3 = { x: 0, y: 0, z: 0 };
-
-    // The camera in the world, the circle in the instance, see interaction.ts
-    private readonly interactor: Interactor = { position: { x: 0, y: 0, z: 0 }, facing: 0 };
+    // The circle in the instance. The world's is World3DSystem's. See interaction.ts
+    private readonly instanceInteractor: Interactor = { position: { x: 0, y: 0, z: 0 }, facing: null };
 
     // The speech bubble and interact prompt over NPCs' heads
     private overheadOverlays: OverheadOverlays;
@@ -231,11 +224,9 @@ export class GameLoop {
         this.environmentSystem = new EnvironmentSystem();
         this.interactionSystem = new InteractionSystem(this.world);
         this.battleSystem = new BattleSystem(this.eventBus, this.world, this.settings, this.debugOrDefaults.battleLayout);
+        this.world3DSystem = new World3DSystem(this.camera, this.world, this.collisionContext, this.eventBus);
 
-        // Seed camera
-        this.camera.position = { ...this.gameState.interpolated.cameraPosition };
-        this.camera.yaw = this.gameState.interpolated.cameraYaw;
-        this.camera.pitch = this.gameState.interpolated.cameraPitch;
+        this.world3DSystem.syncCamera(this.gameState);
         this.snapshotCamera();
 
         // Mesh objects
@@ -280,8 +271,9 @@ export class GameLoop {
         const stickScale = STICK_TURN_SPEED * settings.controllerSensitivity * dt;
         const mouseInvert = settings.invertMouseY ? -1 : 1;
         const stickInvert = settings.invertControllerY ? -1 : 1;
-        const lookYaw = this.pendingLook.yaw * mouseScale + (intent.lookRate?.yaw ?? 0) * stickScale;
-        const lookPitch = this.pendingLook.pitch * mouseScale * mouseInvert
+        const look = this.tickLook;
+        look.yaw = this.pendingLook.yaw * mouseScale + (intent.lookRate?.yaw ?? 0) * stickScale;
+        look.pitch = this.pendingLook.pitch * mouseScale * mouseInvert
             + (intent.lookRate?.pitch ?? 0) * stickScale * stickInvert;
         this.pendingLook.yaw = 0;
         this.pendingLook.pitch = 0;
@@ -324,94 +316,35 @@ export class GameLoop {
         this.instance3DSystem.update(dt, this.gameState, intent);
 
         // TODO: Revisit if this needs to be at the top still
-        if (discreteState.gameMode === 'world_3d') {
-            // Copied in place, this runs every world tick (M-1)
-            this.camera.position.x = interpolatedState.cameraPosition.x;
-            this.camera.position.y = interpolatedState.cameraPosition.y;
-            this.camera.position.z = interpolatedState.cameraPosition.z;
-            this.camera.yaw = interpolatedState.cameraYaw;
-            this.camera.pitch = interpolatedState.cameraPitch;
-        }
+        if (discreteState.gameMode === 'world_3d') this.world3DSystem.syncCamera(this.gameState);
 
         if (discreteState.gameMode === 'scene_2d') return;
 
         // The circle talks once the instance is fully open, reaching all the way round (it has no facing)
         if (startedInMode === 'instance_3d' && discreteState.instanceIsActive && !discreteState.instanceIsTransitioning) {
             const circle = interpolatedState.instanceCharacterPosition;
-            this.interactor.position.x = circle.x;
-            this.interactor.position.y = circle.y;
-            this.interactor.position.z = circle.z;
-            this.interactor.facing = null;
-            this.interactionSystem.update(this.gameState, intent, this.interactor);
-            this.checkContact();
+            const interactor = this.instanceInteractor;
+            interactor.position.x = circle.x;
+            interactor.position.y = circle.y;
+            interactor.position.z = circle.z;
+            this.interactionSystem.update(this.gameState, intent, interactor);
+            this.checkContact(interactor);
         }
 
         if (discreteState.gameMode === 'instance_3d' || discreteState.instanceIsOpen) return;
 
-        // Normal 3D simulation updates
-        interpolatedState.simulationTime += dt;
-        // Seconds into a share of the day, wrapped so it always means where in the day (0..1)
-        const phaseBefore = dayPhaseAt(this.gameState.timeOfDay);
-        this.gameState.timeOfDay = (this.gameState.timeOfDay + dt / DAY_LENGTH_SECONDS) % 1;
-        const phase = dayPhaseAt(this.gameState.timeOfDay);
-        if (phase !== phaseBefore) this.eventBus.publish({ type: 'day_phase_changed', phase });
-
-        this.camera.yaw += lookYaw;
-        this.camera.pitch -= lookPitch;
-
-        const limit = Math.PI / 2 - 0.01;
-        this.camera.pitch = Math.max(-limit, Math.min(limit, this.camera.pitch));
-
-        interpolatedState.cameraYaw = this.camera.yaw;
-        interpolatedState.cameraPitch = this.camera.pitch;
-
-        const { x: moveX, y: moveY } = intent.move;
-
-        if (moveX !== 0 || moveY !== 0) {
-            // Along the floor whatever the pitch
-            const forward = flatForwardInto(this.camera.yaw, this.moveForward);
-            const right = flatRightInto(this.camera.yaw, this.moveRight);
-
-            const { proposedMovement } = this;
-            proposedMovement.x = (forward.x * moveY + right.x * moveX) * PLAYER_SPEED * dt;
-            proposedMovement.y = 0;
-            proposedMovement.z = (forward.z * moveY + right.z * moveX) * PLAYER_SPEED * dt;
-
-            const worldAABBs = this.world.getCollidableAABBs();
-
-            const resolvedMovement = resolveCollision(
-                this.camera.position,
-                proposedMovement,
-                worldAABBs,
-                PLAYER_HEIGHT,
-                PLAYER_RADIUS,
-                this.collisionContext,
-            );
-
-            this.camera.position.x += resolvedMovement.x;
-            this.camera.position.z += resolvedMovement.z;
-            this.camera.position.y = PLAYER_HEIGHT;
-
-            interpolatedState.cameraPosition.x = this.camera.position.x;
-            interpolatedState.cameraPosition.y = this.camera.position.y;
-            interpolatedState.cameraPosition.z = this.camera.position.z;
-        }
-
-        // Copied, camera.position is replaced rather than mutated by some systems
-        this.interactor.position.x = this.camera.position.x;
-        this.interactor.position.y = this.camera.position.y;
-        this.interactor.position.z = this.camera.position.z;
-        this.interactor.facing = this.camera.yaw;
+        this.world3DSystem.update(dt, this.gameState, intent, look);
         if (startedInMode === 'world_3d') {
-            this.interactionSystem.update(this.gameState, intent, this.interactor);
-            this.checkContact();
+            const { interactor } = this.world3DSystem;
+            this.interactionSystem.update(this.gameState, intent, interactor);
+            this.checkContact(interactor);
         }
     }
 
     // Stepping into a touch NPC starts its fight. Not if this tick's Interact just opened a conversation instead.
-    private checkContact(): void {
+    private checkContact(interactor: Readonly<Interactor>): void {
         if (this.gameState.discrete.activeSpeech) return;
-        const touched = this.interactionSystem.findNewContact(this.interactor);
+        const touched = this.interactionSystem.findNewContact(interactor);
         if (touched) this.battleSystem.touched(touched);
     }
 
@@ -566,9 +499,7 @@ export class GameLoop {
         // A new run hasn't beaten anyone yet
         this.world.setHiddenNpcs(fresh.discrete.defeatedNpcIds);
 
-        this.camera.position = { ...fresh.interpolated.cameraPosition };
-        this.camera.yaw = fresh.interpolated.cameraYaw;
-        this.camera.pitch = fresh.interpolated.cameraPitch;
+        this.world3DSystem.syncCamera(this.gameState);
         // No blending from where the run ended
         this.snapshotCamera();
         this.pendingLook.yaw = 0;
@@ -579,7 +510,6 @@ export class GameLoop {
         this.eventBus.publish({ type: 'game_mode_changed', previousMode, currentMode: 'main_menu' });
     }
 
-    // Copies values: camera.position is replaced, not mutated, by some systems
     private snapshotCamera(): void {
         const prev = this.previousCamera;
         prev.x = this.camera.position.x;

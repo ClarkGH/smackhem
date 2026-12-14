@@ -34,7 +34,7 @@
 
 To note:
 
-- The camera is shared by both the gameLoop and the Instance3DSystem
+- The camera is shared by GameLoop, World3DSystem and Instance3DSystem, and is changed in place, never replaced.
 - We are storing camera state in the global state where needed.
 
 ### Identity Matrices
