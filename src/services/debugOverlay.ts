@@ -5,11 +5,15 @@ import type { Vec3 } from '../types/common';
  * Core fills one view in place and sends it every frame while shown. A null section isn't drawn.
  */
 export interface DebugView {
+    // Stats sends world and instance as null and draws only the stats
+    level: 'stats' | 'full';
+    // The top corner it sits in
+    side: 'left' | 'right';
     gameMode: string;
     // Every mode. The clock's frame time before the catch-up cap, so a stall shows at its real length.
     // chunksLoaded counts every chunk in the world, the plain floors for chunks with no file included
     stats: Readonly<{ frameMs: number; chunksLoaded: number }>;
-    // Null in modes with no world (menus, battle)
+    // Null in modes with no world (menus, battle), and at Stats
     world: Readonly<{
         cameraPosition: Readonly<Vec3>;
         // Radians
@@ -25,7 +29,7 @@ export interface DebugView {
         // 0..1, 0 means no shadows: the caster is low or below the horizon
         shadowStrength: number;
     }> | null;
-    // Null outside the instance
+    // Null outside the instance, and at Stats
     instance: Readonly<{ position: Readonly<Vec3> }> | null;
 }
 

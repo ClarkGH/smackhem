@@ -36,6 +36,7 @@ import { createDefaultSettings, type Settings } from './settings/settings';
 import {
     QUARTERS_PER_DAY,
     createDebugSettings,
+    nextHudLevel,
     type DebugSettings,
 } from './settings/debugSettings';
 import { battleCameraInto } from './battle/battleField';
@@ -124,9 +125,6 @@ export class GameLoop {
     private debugOverlay?: DebugOverlay;
 
     private readonly debugViewBuilder = new DebugViewBuilder();
-
-    // F3 flips it. Ignored without an overlay, so F3 does nothing in release builds.
-    private debugOverlayWanted = false;
 
     // Whether the debug overlay is up, so hiding it is sent once, not every frame after
     private debugOverlayShown = false;
@@ -465,8 +463,9 @@ export class GameLoop {
         this.pendingLook.pitch += intentSnapshot.look.pitch;
         this.holdPresses(intentSnapshot);
 
-        if (intentSnapshot.toggleDebugHUD && this.debugOverlay) {
-            this.debugOverlayWanted = !this.debugOverlayWanted;
+        // No DebugSettings in release builds, so F3 does nothing there
+        if (intentSnapshot.toggleDebugHUD && this.debugSettings) {
+            this.debugSettings.hudLevel = nextHudLevel(this.debugSettings.hudLevel);
         }
 
         // The instance toggle, not the pause menu, and not while paused, talking, fighting or on game over
@@ -644,17 +643,21 @@ export class GameLoop {
         this.renderDebugOverlay(renderCamera);
     }
 
-    // Every frame while F3 has it up, and hidden once when it's put away
+    // Every frame while it's up, and hidden once when it's put away
     private renderDebugOverlay(camera: Readonly<Camera>): void {
         const overlay = this.debugOverlay;
         if (!overlay) return;
-        if (this.debugOverlayWanted) {
+        const debug = this.debugSettings;
+        const level = debug?.hudLevel ?? 'off';
+        if (debug && level !== 'off') {
             overlay.render(this.debugViewBuilder.fill(
                 this.gameState,
                 camera,
                 this.environmentSystem,
                 this.world,
                 this.frameSeconds,
+                level,
+                debug.hudSide,
             ));
             this.debugOverlayShown = true;
         } else if (this.debugOverlayShown) {

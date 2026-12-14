@@ -88,6 +88,50 @@ describe('debug menu - scenario (stub platform)', () => {
         expect(scenario.renderer.getWireframeEnabled()).toBe(false);
     });
 
+    it('steps the HUD both ways, stopping at the ends, and the overlay follows', () => {
+        scenario.click('Debug');
+        expect(valueOf('HUD')).toBe('Off');
+
+        step('HUD', -1);
+        expect(valueOf('HUD')).toBe('Off');
+
+        step('HUD', 1);
+        expect(valueOf('HUD')).toBe('Stats');
+        expect(scenario.debugOverlay.lastView?.level).toBe('stats');
+
+        step('HUD', 1);
+        step('HUD', 1);
+        expect(valueOf('HUD')).toBe('Full');
+        expect(scenario.debugOverlay.lastView?.level).toBe('full');
+
+        step('HUD', -1);
+        step('HUD', -1);
+        expect(valueOf('HUD')).toBe('Off');
+        expect(scenario.debugOverlay.lastView).toBeNull();
+        expect(settingsChanges).toHaveLength(0);
+    });
+
+    it('shows F3\'s level on the HUD row', () => {
+        scenario.press({ toggleDebugHUD: true });
+
+        scenario.click('Debug');
+
+        expect(valueOf('HUD')).toBe('Stats');
+    });
+
+    it('flips the HUD side on confirm, and the overlay moves', () => {
+        scenario.click('Debug');
+        step('HUD', 1);
+        expect(scenario.debugOverlay.lastView?.side).toBe('left');
+
+        scenario.click('HUD Side');
+
+        expect(valueOf('HUD Side')).toBe('Right');
+        expect(debug.hudSide).toBe('right');
+        expect(scenario.debugOverlay.lastView?.side).toBe('right');
+        expect(settingsChanges).toHaveLength(0);
+    });
+
     it('overrides the time of day by the quarter hour, without moving simulation time', () => {
         const { gameState, gameLoop } = scenario;
         const simulationTime = gameState.interpolated.simulationTime;

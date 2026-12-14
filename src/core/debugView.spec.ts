@@ -12,10 +12,16 @@ const noon = (): EnvironmentSystem => {
     return environment;
 };
 
-const fillIn = (builder: DebugViewBuilder, mode: GameMode, x = 0, environment = noon()) => {
+const fillIn = (
+    builder: DebugViewBuilder,
+    mode: GameMode,
+    x = 0,
+    environment = noon(),
+    level: 'stats' | 'full' = 'full',
+) => {
     const camera = createCamera();
     camera.position.x = x;
-    return builder.fill(createGameState(mode), camera, environment, new World(), 1 / 60);
+    return builder.fill(createGameState(mode), camera, environment, new World(), 1 / 60, level, 'left');
 };
 
 describe('DebugViewBuilder', () => {
@@ -56,6 +62,19 @@ describe('DebugViewBuilder', () => {
 
         expect(view.world?.shadowCaster).toBe('sun');
         expect(view.world?.shadowStrength).toBe(environment.shadowStrength);
+    });
+
+    it('drops the world and instance sections at Stats, keeping them for Full', () => {
+        const builder = new DebugViewBuilder();
+        const world = fillIn(builder, 'instance_3d').world;
+
+        const stats = fillIn(builder, 'instance_3d', 0, noon(), 'stats');
+        expect(stats.level).toBe('stats');
+        expect(stats.world).toBeNull();
+        expect(stats.instance).toBeNull();
+        expect(stats.stats.frameMs).toBeCloseTo(1000 / 60, 9);
+
+        expect(fillIn(builder, 'instance_3d').world).toBe(world);
     });
 
     it('follows the camera into the next chunk', () => {

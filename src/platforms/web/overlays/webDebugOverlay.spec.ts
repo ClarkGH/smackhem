@@ -13,10 +13,12 @@ import { FakeElement, installFakeDom } from '../../../testing/fakeDom';
 const FRAME_60 = 1000 / 60;
 
 const menuView = (frameMs = FRAME_60): DebugView => ({
-    gameMode: 'main_menu', stats: { frameMs, chunksLoaded: 0 }, world: null, instance: null,
+    level: 'full', side: 'left', gameMode: 'main_menu', stats: { frameMs, chunksLoaded: 0 }, world: null, instance: null,
 });
 
 const worldView = (): DebugView => ({
+    level: 'full',
+    side: 'left',
     gameMode: 'world_3d',
     stats: { frameMs: FRAME_60, chunksLoaded: 9 },
     world: {
@@ -79,6 +81,10 @@ describe('formatDebugView', () => {
 
     it('shows only the chunk count and the mode when there is no world', () => {
         expect(formatDebugView(menuView())).toBe('loaded 0 chunks\nmode   main_menu');
+    });
+
+    it('shows only the chunk count at Stats, not the mode', () => {
+        expect(formatDebugView({ ...worldView(), level: 'stats', world: null })).toBe('loaded 9 chunks');
     });
 
     it('counts the loaded chunks, one chunk without an s', () => {
@@ -173,6 +179,17 @@ describe('WebDebugOverlay', () => {
         overlay.render(menuView(1000));
 
         expect(statsRow.textContent).toBe('  1 fps  1000.0 ms');
+    });
+
+    it('moves to the top-right corner and back', () => {
+        overlay.render({ ...menuView(), side: 'right' });
+        expect(panel.style.left).toBe('');
+        expect(panel.style.right).toBe('8px');
+
+        // 20 ms frames, so ten add up to exactly 200
+        renderFor(menuView(20), 200);
+        expect(panel.style.left).toBe('8px');
+        expect(panel.style.right).toBe('');
     });
 
     it('hides on null, and draws at once when shown again, without the frames from before', () => {

@@ -1,7 +1,21 @@
 import { DEFAULT_BATTLE_LAYOUT, type BattleLayout } from '../battle/battleField';
 
+// How much the F3 overlay shows. Stats is small enough to leave on while playing.
+export type HudLevel = 'off' | 'stats' | 'full';
+
+// The order F3 steps through, wrapping back to off
+export const HUD_LEVELS: readonly HudLevel[] = ['off', 'stats', 'full'];
+
+export const nextHudLevel = (level: HudLevel): HudLevel => HUD_LEVELS[(HUD_LEVELS.indexOf(level) + 1) % HUD_LEVELS.length];
+
+// Which top corner the F3 overlay sits in, for when the other one is in the way
+export type HudSide = 'left' | 'right';
+
 // Debug-only values, changed from the pause menu's Debug screen and never saved (D-1)
 export interface DebugSettings {
+    // Changed by F3 too, so a dev build always has DebugSettings when it has the overlay
+    hudLevel: HudLevel;
+    hudSide: HudSide;
     wireframe: boolean;
     shadows: boolean;
     // Multiplier on the renderer's shadow bias, one of SHADOW_BIAS_SCALES
@@ -41,6 +55,8 @@ export const BATTLE_DEPTH_RANGE = { min: 0.5, max: 8 };
 export const BATTLE_SPACING_RANGE = { min: 0.5, max: 5 };
 
 export const createDebugSettings = (): DebugSettings => ({
+    hudLevel: 'off',
+    hudSide: 'left',
     wireframe: false,
     shadows: true,
     shadowBiasScale: 1,

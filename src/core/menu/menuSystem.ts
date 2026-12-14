@@ -21,9 +21,11 @@ import {
     BATTLE_DEPTH_RANGE,
     BATTLE_LAYOUT_STEP,
     BATTLE_SPACING_RANGE,
+    HUD_LEVELS,
     QUARTERS_PER_DAY,
     SHADOW_BIAS_SCALES,
     type DebugSettings,
+    type HudLevel,
 } from '../settings/debugSettings';
 import type { BattleLayout } from '../battle/battleField';
 import type { AudioCategory } from '../../services/audio';
@@ -57,6 +59,8 @@ type MenuSetting =
     | { kind: 'windowResolution' }
     // Debug rows change DebugSettings, which is never saved
     | { kind: 'debugToggle'; key: 'wireframe' | 'shadows' | 'billboardTilt' | 'blobShadows' }
+    | { kind: 'hudLevel' }
+    | { kind: 'hudSide' }
     | { kind: 'timeOfDay' }
     | { kind: 'shadowBias' }
     | { kind: 'battleCamera'; key: 'battleCameraPitchDeg' | 'battleCameraDistance' }
@@ -78,6 +82,8 @@ interface MenuScreenData {
 const actionItem = (label: string, action: MenuAction, disabled = false): MenuItem => ({ label, action, disabled });
 
 const settingItem = (label: string, setting: MenuSetting, disabled = false): MenuItem => ({ label, setting, disabled });
+
+const HUD_LEVEL_NAMES: Record<HudLevel, string> = { off: 'Off', stats: 'Stats', full: 'Full' };
 
 const NO_DISPLAY_CAPABILITIES: DisplayCapabilities = { fullscreen: false, windowResolution: false };
 
@@ -164,6 +170,9 @@ const buildScreens = (capabilities: DisplayCapabilities, hasDebug: boolean): Rec
     debug: {
         title: 'Debug',
         items: [
+            // F3's levels, reachable on a controller (I-2)
+            settingItem('HUD', { kind: 'hudLevel' }),
+            settingItem('HUD Side', { kind: 'hudSide' }),
             settingItem('Wireframe', { kind: 'debugToggle', key: 'wireframe' }),
             settingItem('Shadows', { kind: 'debugToggle', key: 'shadows' }),
             settingItem('Shadow Bias', { kind: 'shadowBias' }),
@@ -339,7 +348,8 @@ export class MenuSystem {
 
         if (item.setting) {
             // Confirm flips a toggle, it does nothing on a slider
-            if (item.setting.kind === 'toggle' || item.setting.kind === 'debugToggle' || item.setting.kind === 'battleMode') {
+            const { kind } = item.setting;
+            if (kind === 'toggle' || kind === 'debugToggle' || kind === 'battleMode' || kind === 'hudSide') {
                 this.playSelectSound();
                 this.changeSetting(item.setting, 1);
             }
@@ -396,7 +406,8 @@ export class MenuSystem {
         const { settings } = this;
 
         if (setting.kind === 'debugToggle' || setting.kind === 'timeOfDay' || setting.kind === 'shadowBias'
-            || setting.kind === 'battleCamera' || setting.kind === 'battleLayout') {
+            || setting.kind === 'battleCamera' || setting.kind === 'battleLayout'
+            || setting.kind === 'hudLevel' || setting.kind === 'hudSide') {
             this.changeDebugSetting(setting, step);
             return;
         }
@@ -465,6 +476,15 @@ export class MenuSystem {
 
         if (setting.kind === 'debugToggle') {
             debug[setting.key] = !debug[setting.key];
+        } else if (setting.kind === 'hudLevel') {
+            // Stops at the ends like the other value rows; only F3 wraps
+            const index = HUD_LEVELS.indexOf(debug.hudLevel);
+            const next = HUD_LEVELS[clamp(index + step, 0, HUD_LEVELS.length - 1)];
+            if (next === debug.hudLevel) return;
+            debug.hudLevel = next;
+        } else if (setting.kind === 'hudSide') {
+            // Two sides, so either direction flips it
+            debug.hudSide = debug.hudSide === 'left' ? 'right' : 'left';
         } else if (setting.kind === 'shadowBias') {
             const index = SHADOW_BIAS_SCALES.indexOf(debug.shadowBiasScale);
             const next = SHADOW_BIAS_SCALES[clamp(index + step, 0, SHADOW_BIAS_SCALES.length - 1)];
@@ -516,6 +536,10 @@ export class MenuSystem {
             }
             case 'debugToggle':
                 return this.debug?.[setting.key] ? 'On' : 'Off';
+            case 'hudLevel':
+                return HUD_LEVEL_NAMES[this.debug?.hudLevel ?? 'off'];
+            case 'hudSide':
+                return this.debug?.hudSide === 'right' ? 'Right' : 'Left';
             case 'shadowBias':
                 return `x${this.debug?.shadowBiasScale ?? 1}`;
             case 'battleCamera':

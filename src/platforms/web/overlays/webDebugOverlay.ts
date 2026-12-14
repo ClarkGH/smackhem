@@ -44,10 +44,9 @@ export const fpsColor = (frames: number, totalMs: number): string => {
 // Everything under the frame rate line, one row per line, a blank line between sections
 export const formatDebugView = (view: Readonly<DebugView>): string => {
     const { chunksLoaded } = view.stats;
-    const rows = [
-        `loaded ${chunksLoaded} chunk${chunksLoaded === 1 ? '' : 's'}`,
-        `mode   ${view.gameMode}`,
-    ];
+    const rows = [`loaded ${chunksLoaded} chunk${chunksLoaded === 1 ? '' : 's'}`];
+    if (view.level === 'stats') return rows[0];
+    rows.push(`mode   ${view.gameMode}`);
 
     const { world, instance } = view;
     if (world) {
@@ -94,6 +93,9 @@ export default class WebDebugOverlay implements DebugOverlay {
 
     // So the first view after showing draws at once
     private shown = false;
+
+    // Where the panel is now, so its style only changes when the side does
+    private side: 'left' | 'right' = 'left';
 
     constructor(container: HTMLElement) {
         if (getComputedStyle(container).position === 'static') {
@@ -142,6 +144,11 @@ export default class WebDebugOverlay implements DebugOverlay {
         this.statsRow.textContent = formatStats(this.windowFrames, this.windowMs);
         this.statsRow.style.color = fpsColor(this.windowFrames, this.windowMs);
         this.body.textContent = `\n${formatDebugView(view)}`;
+        if (view.side !== this.side) {
+            this.side = view.side;
+            this.panel.style.left = view.side === 'left' ? '8px' : '';
+            this.panel.style.right = view.side === 'right' ? '8px' : '';
+        }
         this.windowFrames = 0;
         this.windowMs = 0;
         if (!this.shown) {

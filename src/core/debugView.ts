@@ -22,6 +22,8 @@ interface InstanceSection {
 }
 
 interface WritableView {
+    level: 'stats' | 'full';
+    side: 'left' | 'right';
     gameMode: string;
     stats: { frameMs: number; chunksLoaded: number };
     world: WorldSection | null;
@@ -47,6 +49,8 @@ export default class DebugViewBuilder {
     private readonly instanceSection: InstanceSection = { position: { x: 0, y: 0, z: 0 } };
 
     private readonly view: WritableView = {
+        level: 'full',
+        side: 'left',
         gameMode: '',
         stats: { frameMs: 0, chunksLoaded: 0 },
         world: null,
@@ -67,15 +71,20 @@ export default class DebugViewBuilder {
         environment: Readonly<EnvironmentSystem>,
         world: World,
         frameSeconds: number,
+        level: 'stats' | 'full',
+        side: 'left' | 'right',
     ): Readonly<DebugView> {
         const { discrete } = gameState;
         const { view } = this;
+        view.level = level;
+        view.side = side;
         view.gameMode = discrete.gameMode;
         view.stats.frameMs = frameSeconds * 1000;
         view.stats.chunksLoaded = world.activeChunks.size;
 
-        const inInstance = discrete.gameMode === 'instance_3d';
-        view.world = inInstance || discrete.gameMode === 'world_3d'
+        const full = level === 'full';
+        const inInstance = full && discrete.gameMode === 'instance_3d';
+        view.world = inInstance || (full && discrete.gameMode === 'world_3d')
             ? this.fillWorld(camera, environment, world)
             : null;
 
