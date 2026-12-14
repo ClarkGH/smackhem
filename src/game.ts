@@ -1,5 +1,5 @@
 import { World } from './core/world';
-import { GameLoop, type DebugHUD } from './core/gameLoop';
+import { GameLoop } from './core/gameLoop';
 import { TypeSafeEventBus } from './core/events';
 import AudioSystem from './core/audio/audioSystem';
 import { AMBIENT_BEDS, BATTLE_START_SOUND, subscribeModeAudio } from './core/audio/modeAudio';
@@ -29,7 +29,6 @@ import type { ChunkUpdater } from './core/chunkStreamer';
 export interface GameSetup {
     platform: PlatformServices;
     updateChunks: ChunkUpdater;
-    debugHUD?: DebugHUD;
     // Dev only, set up in main.ts with debugSettings: the F3 overlay
     debugOverlay?: DebugOverlay;
     // Adds the pause menu's Debug screen
@@ -53,7 +52,7 @@ export interface Game {
 export const createGame = async ({
     platform,
     updateChunks,
-    debugHUD,
+    debugOverlay,
     debugSettings,
 }: GameSetup): Promise<Game> => {
     const world = new World();
@@ -108,7 +107,7 @@ export const createGame = async ({
         getAspectRatio: platform.getAspectRatio,
         eventBus,
         gameState,
-        debugHUD,
+        debugOverlay,
         menuOverlay: platform.menu,
         speechOverlay: platform.speech,
         promptOverlay: platform.prompt,

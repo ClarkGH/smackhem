@@ -9,7 +9,6 @@ import type { GameState } from '../gameState';
 import type { BattleState } from '../battle/battle';
 import { BATTLE_SPRITE_SIZE } from '../battle/battleField';
 import { getSpriteId, isDefeated } from '../combat';
-import type { DebugHUD } from '../gameLoop';
 import type { DebugSettings } from '../settings/debugSettings';
 import { World } from '../world';
 import EnvironmentSystem from './environment';
@@ -19,7 +18,7 @@ import {
     SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_HEIGHT_PX, SCENE_TILE_SIZE, SCENE_WIDTH_PX,
 } from '../scene';
 import {
-    matrixMultiplyInto, orthographic, fitLogicalOrtho, projectPointInto, quaternionFromYawPitch, quaternionApplyToVector,
+    matrixMultiplyInto, orthographic, fitLogicalOrtho, projectPointInto,
 } from '../math/mathHelpers';
 
 // The sky colors copied from the palette each frame, listed once rather than every frame (M-1)
@@ -297,7 +296,6 @@ export default class RenderSystem {
         gameState: GameState,
         camera: Camera,
         partyMemberTexture1: TextureHandle | null,
-        debugHUD: DebugHUD | undefined,
         WALL_DEBUG_COLOR: Vec3,
         wallDebugTransform: Mat4,
         // The Debug screen's switches, or their defaults without one. Read by name, so two can't be swapped.
@@ -394,32 +392,6 @@ export default class RenderSystem {
             }
         }
 
-        if (debugHUD && discreteState.debugHUDVisible) {
-            // Debug only, so the allocations here don't run every frame for everyone (D-1)
-            const currentChunkCoords = World.getChunkCoords(camera.position);
-            const currentChunkData = this.world.activeChunks.get(World.getChunkID(currentChunkCoords.x, currentChunkCoords.z));
-            const rotation = quaternionFromYawPitch(camera.yaw, camera.pitch);
-            const forward = quaternionApplyToVector(rotation, { x: 0, y: 0, z: -1 });
-
-            debugHUD.render({
-                cameraPosition: camera.position,
-                cameraForward: forward,
-                sunPosition: this.environmentSystem.sunPosition,
-                moonPosition: this.environmentSystem.moonPosition,
-                timeOfDay: this.environmentSystem.timeOfDay,
-                yaw: camera.yaw,
-                pitch: camera.pitch,
-                gameMode: discreteState.gameMode,
-                instancePosition: (discreteState.instanceIsOpen && (discreteState.instanceIsTransitioning || discreteState.instanceIsActive))
-                    ? interpolatedState.instanceCharacterPosition
-                    : undefined,
-                currentChunk: {
-                    x: currentChunkCoords.x,
-                    z: currentChunkCoords.z,
-                    hasContent: currentChunkData?.hasContent ?? false,
-                },
-            });
-        }
         this.renderer.endFrame();
     }
 }

@@ -9,6 +9,7 @@ import NullMenuOverlay from '../platforms/stub/nullMenuOverlay';
 import NullSpeechOverlay from '../platforms/stub/nullSpeechOverlay';
 import NullPromptOverlay from '../platforms/stub/nullPromptOverlay';
 import NullBattleOverlay from '../platforms/stub/nullBattleOverlay';
+import NullDebugOverlay from '../platforms/stub/nullDebugOverlay';
 import StubInput from '../platforms/stub/stubInput';
 import type { DisplayCapabilities } from '../services/display';
 import type { PlayerIntent } from '../services/input';
@@ -36,6 +37,8 @@ export interface Scenario {
     speech: NullSpeechOverlay;
     prompt: NullPromptOverlay;
     battleOverlay: NullBattleOverlay;
+    // The F3 overlay, always wired here, as in a dev build
+    debugOverlay: NullDebugOverlay;
     renderer: NullRenderer;
     settings: Settings;
     // Empty to start, tests add chunks to it
@@ -69,6 +72,7 @@ export const createScenario = (options: ScenarioOptions = {}): Scenario => {
     const speech = new NullSpeechOverlay();
     const prompt = new NullPromptOverlay();
     const battleOverlay = new NullBattleOverlay();
+    const debugOverlay = new NullDebugOverlay();
     const settings = options.settings ?? createDefaultSettings();
     const renderer = new NullRenderer();
     const world = new World();
@@ -79,6 +83,7 @@ export const createScenario = (options: ScenarioOptions = {}): Scenario => {
         getAspectRatio: () => 16 / 9,
         eventBus,
         gameState,
+        debugOverlay,
         menuOverlay: overlay,
         speechOverlay: speech,
         promptOverlay: prompt,
@@ -133,6 +138,7 @@ export const createScenario = (options: ScenarioOptions = {}): Scenario => {
         speech,
         prompt,
         battleOverlay,
+        debugOverlay,
         renderer,
         settings,
         world,

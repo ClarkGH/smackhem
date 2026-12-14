@@ -3,12 +3,10 @@ import EnvironmentSystem from './environment';
 import { createGameState } from '../gameState';
 import { SKY_KEYS } from './skyPalette';
 
-const ORIGIN = { x: 0, y: 0, z: 0 };
-
 // Environment at a time of day (0..1), through the debug override
 const at = (timeOfDay: number): EnvironmentSystem => {
-    const environment = new EnvironmentSystem(100);
-    environment.update(createGameState(), ORIGIN, timeOfDay);
+    const environment = new EnvironmentSystem();
+    environment.update(createGameState(), timeOfDay);
     return environment;
 };
 

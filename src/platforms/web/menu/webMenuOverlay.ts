@@ -59,7 +59,7 @@ export default class WebMenuOverlay implements MenuOverlay {
         this.overlay.style.top = '0';
         this.overlay.style.width = '100%';
         this.overlay.style.height = '100%';
-        this.overlay.style.zIndex = '900'; // Below the debug HUD
+        this.overlay.style.zIndex = '900'; // Above the debug overlay (800), so an open menu covers it
         this.overlay.style.display = 'none';
         (canvas.parentElement ?? document.body).appendChild(this.overlay);
 

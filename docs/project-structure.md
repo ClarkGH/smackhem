@@ -72,6 +72,8 @@ src/
 │  ├─ combat.ts               # Combat rules: HP, attacks, battle outcome (pure)
 │  ├─ combat.spec.ts          # Sheets, HP clamping, damage and battle outcomes
 │  ├─ combatSheets.ts         # Player and enemy sheets and attacks, fixed templates
+│  ├─ debugView.ts            # Fills the F3 overlay's view in place, a section per mode
+│  ├─ debugView.spec.ts       # One view reused, sections kept while null, the chunk follows the camera
 │  ├─ events.ts               # Eventing pub/sub systems
 │  ├─ events.spec.ts          # Event bus: delivery order, a handler's events wait a flush, swapped queues deliver once
 │  ├─ gameLoop.ts             # Game loop logic
@@ -136,6 +138,7 @@ src/
 │  │  ├─ choice.spec.ts       # NPC Yes/No choice: selection, Interact and Back picks, choice_made, pause
 │  │  ├─ collision.spec.ts    # Walking diagonally into a corner stops outside the box, and can back away; low cubes are walked through (known bug)
 │  │  ├─ debugMenu.spec.ts    # Debug screen: wireframe, shadows, bias and time reach the renderer
+│  │  ├─ debugOverlay.spec.ts # F3 shows and hides the overlay, its sections by mode, the chunk loading in
 │  │  ├─ frameCap.spec.ts     # Catch-up after a stall is capped at a quarter second
 │  │  ├─ gameOver.spec.ts     # A lost fight goes to Game Over, keeps the enemy, only Return to Title leaves
 │  │  ├─ interaction.spec.ts  # NPC speech: facing, reach, opening, closing, the world waiting
@@ -160,6 +163,7 @@ src/
 │  ├─ audio.ts                # Abstract Audio service interface
 │  ├─ display.ts              # Display service: render scale, window size, fullscreen
 │  ├─ battleOverlay.ts        # Battle screen interface and the BattleView/CombatantView it draws
+│  ├─ debugOverlay.ts         # F3 debug overlay interface and the DebugView it draws
 │  ├─ menuOverlay.ts          # Menu overlay interface and the MenuView it draws
 │  ├─ promptOverlay.ts        # Interact prompt interface and the PromptView it draws
 │  ├─ speechOverlay.ts        # Speech bubble interface and the SpeechView it draws
@@ -176,7 +180,6 @@ src/
 │  │  ├─ webDisplay.spec.ts   # Canvas sizing, render scale, fullscreen and refusals (fake DOM)
 │  │  ├─ localStorageStore.ts # Key-value storage on localStorage, never throws
 │  │  ├─ localStorageStore.spec.ts # Blocked storage, and the KeyValueStore contract
-│  │  ├─ debugHUD.ts          # Debug HUD overlay
 │  │  ├─ uiText.ts            # The UI's sans-serif font, and rows with a fixed slot for the selection mark
 │  │  ├─ rendering/
 │  │  │  ├─ webGLRenderer.ts  # WebGL2 renderer: shaders, shadow map, depth and lit passes
@@ -200,6 +203,8 @@ src/
 │  │  ├─ overlays/
 │  │  │  ├─ webBattleOverlay.ts # Battle screen, a first pass: log banner, enemy names, party panel, commands
 │  │  │  ├─ webBattleOverlay.spec.ts # Marks by shape, defeated styling, reused rows, text scale (fake DOM)
+│  │  │  ├─ webDebugOverlay.ts # F3 panel, DOM text under the menu, refreshed about 5 times a second
+│  │  │  ├─ webDebugOverlay.spec.ts # Signed columns, compass, clock, sun height, refresh and hiding (fake DOM)
 │  │  │  ├─ webPromptOverlay.ts # Interact key hint over the target, label follows the last device
 │  │  │  ├─ webSpeechOverlay.ts # Speech bubble, a placed div over the canvas, with choice rows
 │  │  │  └─ webSpeechOverlay.spec.ts # Choice rows: the selected mark, reused rows, hiding
@@ -210,6 +215,7 @@ src/
 │  │  ├─ nullRenderer.ts      # Stub renderer for testing/validation
 │  │  ├─ nullRenderer.spec.ts # Tests for stub renderer
 │  │  ├─ nullBattleOverlay.ts # Stub battle screen, keeps a deep copy of the last view and counts renders
+│  │  ├─ nullDebugOverlay.ts  # Stub F3 overlay, keeps a deep copy of the last view and counts renders
 │  │  ├─ nullMenuOverlay.ts   # Stub menu overlay, keeps the last view for tests
 │  │  ├─ nullPromptOverlay.ts # Stub interact prompt, keeps a copy of the last view
 │  │  ├─ nullSpeechOverlay.ts # Stub speech bubble, keeps a copy of the last view and counts renders

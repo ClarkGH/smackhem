@@ -42,10 +42,6 @@ export default class EnvironmentSystem {
 
     public readonly moonLightDirection: Vec3 = { x: 0, y: 0, z: 0 };
 
-    public readonly sunPosition: Vec3 = { x: 0, y: 0, z: 0 };
-
-    public readonly moonPosition: Vec3 = { x: 0, y: 0, z: 0 };
-
     public readonly sunColorWithVisibility: Vec3 = { x: 0, y: 0, z: 0 };
 
     public readonly moonColorWithVisibility: Vec3 = { x: 0, y: 0, z: 0 };
@@ -75,14 +71,6 @@ export default class EnvironmentSystem {
     // Sim time wrapped to the star twinkle cycle, from sim time for the same reason
     public starTime = 0.0;
 
-    // Recyclable internal objects to prevent per-frame garbage collection
-    private readonly sunDirectionForPosition: Vec3 = { x: 0, y: 0, z: 0 };
-
-    private readonly moonDirectionForPosition: Vec3 = { x: 0, y: 0, z: 0 };
-
-    // A parameter property, the empty body is enough to store it as this.cameraFar
-    constructor(private cameraFar: number) {}
-
     // One circle, tilted south by the latitude: due east at 06:00, highest at noon, due west at
     // 18:00, lowest (to the north, under the floor) at midnight. Already unit length.
     private computeSunDirection(timeOfDay: number, out: Vec3): void {
@@ -99,20 +87,9 @@ export default class EnvironmentSystem {
         return t * t * (3 - 2 * t);
     }
 
-    private computeCelestialPosition(dirVec: Vec3, distance: number, cameraPosition: Vec3, out: Vec3): void {
-        out.x = cameraPosition.x + dirVec.x * distance;
-        out.y = cameraPosition.y + dirVec.y * distance;
-        out.z = cameraPosition.z + dirVec.z * distance;
-    }
-
     // timeOfDayOverride (0..1) replaces the clock, for the debug menu. It never changes simulation time.
-    public update(
-        gameState: GameState,
-        cameraPosition: Vec3,
-        timeOfDayOverride: number | null = null,
-    ): void {
+    public update(gameState: GameState, timeOfDayOverride: number | null = null): void {
         const interpolatedState = gameState.interpolated;
-        const celestialDistance = this.cameraFar - 1.0;
 
         this.timeOfDay = timeOfDayOverride ?? gameState.timeOfDay;
         paletteAt(this.timeOfDay, this.palette);
@@ -149,16 +126,5 @@ export default class EnvironmentSystem {
         this.shadowLightDirection.z = caster.z;
         const fade = smoothstep((caster.y - this.SHADOW_FADE_LOW) / (this.SHADOW_FADE_HIGH - this.SHADOW_FADE_LOW));
         this.shadowStrength = casterVisibility * fade;
-
-        // Where the sun and moon would be, for the debug HUD (the sky shader draws them by direction)
-        this.sunDirectionForPosition.x = this.lightDirection.x;
-        this.sunDirectionForPosition.y = this.lightDirection.y;
-        this.sunDirectionForPosition.z = this.lightDirection.z;
-        this.computeCelestialPosition(this.sunDirectionForPosition, celestialDistance, cameraPosition, this.sunPosition);
-
-        this.moonDirectionForPosition.x = this.moonLightDirection.x;
-        this.moonDirectionForPosition.y = this.moonLightDirection.y;
-        this.moonDirectionForPosition.z = this.moonLightDirection.z;
-        this.computeCelestialPosition(this.moonDirectionForPosition, celestialDistance, cameraPosition, this.moonPosition);
     }
 }

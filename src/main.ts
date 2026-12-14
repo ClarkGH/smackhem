@@ -1,5 +1,5 @@
 import { createGame, type GameSetup } from './game';
-import { createDebugHUD } from './platforms/web/debugHUD';
+import WebDebugOverlay from './platforms/web/overlays/webDebugOverlay';
 import { createDebugSettings } from './core/settings/debugSettings';
 
 // Platform setup - the other platform is tree-shaken based on build config
@@ -13,13 +13,13 @@ const setUpPlatform = async (): Promise<GameSetup> => {
     // Default to web
     const { createWebPlatform, createChunkUpdater } = await import('./platforms/web/webBootstrap.js');
     const platform = await createWebPlatform();
-    return {
-        platform,
-        updateChunks: createChunkUpdater(platform.chunkSource),
-        debugHUD: createDebugHUD(platform.canvas),
-        // Dev server only, so released builds have no Debug screen
-        debugSettings: import.meta.env.DEV ? createDebugSettings() : undefined,
-    };
+    const setup: GameSetup = { platform, updateChunks: createChunkUpdater(platform.chunkSource) };
+    // Dev server only, so released builds have no Debug screen and no F3 overlay
+    if (import.meta.env.DEV) {
+        setup.debugSettings = createDebugSettings();
+        setup.debugOverlay = new WebDebugOverlay(platform.canvas.parentElement ?? document.body);
+    }
+    return setup;
 };
 
 const main = async () => {

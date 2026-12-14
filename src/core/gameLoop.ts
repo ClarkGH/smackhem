@@ -44,6 +44,7 @@ import RenderSystem from './lighting/renderSystem';
 import InteractionSystem, { type Interactor } from './interaction';
 import OverheadOverlays from './overheadOverlays';
 import BattleSystem from './battle/battleSystem';
+import DebugViewBuilder from './debugView';
 
 // Simulation step, 60 ticks per second. Exported so tests step the loop exactly.
 export const FIXED_DT = 1 / 60;
@@ -58,23 +59,6 @@ const MOUSE_LOOK_SCALE = 0.005;
 // Radians per second at full stick tilt
 const STICK_TURN_SPEED = 2.5;
 
-export interface DebugHUD {
-    render: (_info: {
-        cameraPosition: Vec3;
-        cameraForward: Vec3;
-        sunPosition?: Vec3;
-        moonPosition?: Vec3;
-        timeOfDay?: number;
-        yaw?: number;
-        pitch?: number;
-        gameMode?: string;
-        instancePosition?: Vec3;
-        currentChunk?: { x: number; z: number; hasContent: boolean };
-    }) => void;
-    toggle: () => void;
-    isVisible: () => boolean;
-}
-
 export interface GameLoopOptions {
     renderer: Renderer;
     input: Input;
@@ -82,7 +66,6 @@ export interface GameLoopOptions {
     getAspectRatio: () => number;
     eventBus: TypeSafeEventBus;
     gameState: GameState;
-    debugHUD?: DebugHUD;
     // The F3 overlay, dev only, nothing shown when left out
     debugOverlay?: DebugOverlay;
     menuOverlay?: MenuOverlay;
@@ -138,7 +121,15 @@ export class GameLoop {
 
     private getAspectRatio: () => number;
 
-    private debugHUD?: DebugHUD;
+    private debugOverlay?: DebugOverlay;
+
+    private readonly debugViewBuilder = new DebugViewBuilder();
+
+    // F3 flips it. Ignored without an overlay, so F3 does nothing in release builds.
+    private debugOverlayWanted = false;
+
+    // Whether the debug overlay is up, so hiding it is sent once, not every frame after
+    private debugOverlayShown = false;
 
     private menuOverlay?: MenuOverlay;
 
@@ -208,7 +199,7 @@ export class GameLoop {
         getAspectRatio,
         eventBus,
         gameState,
-        debugHUD,
+        debugOverlay,
         menuOverlay,
         speechOverlay,
         promptOverlay,
@@ -228,7 +219,7 @@ export class GameLoop {
         this.debugSettings = debugSettings;
         this.debugOrDefaults = debugSettings ?? createDebugSettings();
         this.menuSystem = new MenuSystem(this.eventBus, this.settings, displayCapabilities, debugSettings);
-        this.debugHUD = debugHUD;
+        this.debugOverlay = debugOverlay;
         this.menuOverlay = menuOverlay;
         this.battleOverlay = battleOverlay;
 
@@ -236,7 +227,7 @@ export class GameLoop {
         this.camera = createCamera();
         this.collisionContext = createCollisionContext();
         this.instance3DSystem = new Instance3DSystem(this.collisionContext, this.world, this.camera, this.eventBus, this.settings);
-        this.environmentSystem = new EnvironmentSystem(this.camera.far);
+        this.environmentSystem = new EnvironmentSystem();
         this.interactionSystem = new InteractionSystem(this.world);
         this.battleSystem = new BattleSystem(this.eventBus, this.world, this.settings, this.debugOrDefaults.battleLayout);
 
@@ -470,13 +461,8 @@ export class GameLoop {
         this.pendingLook.pitch += intentSnapshot.look.pitch;
         this.holdPresses(intentSnapshot);
 
-        if (intentSnapshot.toggleDebugHUD) {
-            if (this.debugHUD) {
-                this.debugHUD.toggle();
-                this.gameState.discrete.debugHUDVisible = this.debugHUD.isVisible();
-            } else {
-                console.warn('Debug HUD toggle requested but debugHUD not available');
-            }
+        if (intentSnapshot.toggleDebugHUD && this.debugOverlay) {
+            this.debugOverlayWanted = !this.debugOverlayWanted;
         }
 
         // The instance toggle, not the pause menu, and not while paused, talking, fighting or on game over
@@ -628,11 +614,7 @@ export class GameLoop {
         const renderCamera = this.getRenderCamera();
         const debug = this.debugSettings;
         const quarter = debug ? debug.timeOfDayQuarter : null;
-        this.environmentSystem.update(
-            this.gameState,
-            renderCamera.position,
-            quarter === null ? null : quarter / QUARTERS_PER_DAY,
-        );
+        this.environmentSystem.update(this.gameState, quarter === null ? null : quarter / QUARTERS_PER_DAY);
         if (debug) {
             this.renderer.setWireframe(debug.wireframe);
             this.renderer.setShadowBias?.(debug.shadowBiasScale);
@@ -648,7 +630,6 @@ export class GameLoop {
             this.gameState,
             renderCamera,
             this.partyMemberTexture1,
-            this.debugHUD,
             this.WALL_DEBUG_COLOR,
             this.wallDebugTransform,
             this.debugOrDefaults,
@@ -656,6 +637,27 @@ export class GameLoop {
 
         this.overheadOverlays.render(this.gameState);
         this.renderBattleScreen();
+        this.renderDebugOverlay(renderCamera);
+    }
+
+    // Every frame while F3 has it up, and hidden once when it's put away
+    private renderDebugOverlay(camera: Readonly<Camera>): void {
+        const overlay = this.debugOverlay;
+        if (!overlay) return;
+        if (this.debugOverlayWanted) {
+            const environment = this.environmentSystem;
+            overlay.render(this.debugViewBuilder.fill(
+                this.gameState,
+                camera,
+                environment.lightDirection,
+                environment.timeOfDay,
+                this.world,
+            ));
+            this.debugOverlayShown = true;
+        } else if (this.debugOverlayShown) {
+            overlay.render(null);
+            this.debugOverlayShown = false;
+        }
     }
 
     // Every frame of a fight, and hidden once under the pause menu or when the fight is over

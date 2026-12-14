@@ -161,8 +161,8 @@ describe('debug menu - scenario (stub platform)', () => {
             if (hour === 12) expect(sky.stars).toBe(0);
 
             // The sun's own direction, whatever the hour
-            const environment = new EnvironmentSystem(100);
-            environment.update(createGameState(), { x: 0, y: 0, z: 0 }, hour / 24);
+            const environment = new EnvironmentSystem();
+            environment.update(createGameState(), hour / 24);
             expect(sky.sunDirection).toEqual(environment.lightDirection);
             if (hour === 0) {
                 // Midnight: below the horizon, and not the moon the shadows switch to
@@ -177,8 +177,8 @@ describe('debug menu - scenario (stub platform)', () => {
         scenario.click('Debug');
         setTime(6);
 
-        const environment = new EnvironmentSystem(100);
-        environment.update(createGameState(), { x: 0, y: 0, z: 0 }, 6 / 24);
+        const environment = new EnvironmentSystem();
+        environment.update(createGameState(), 6 / 24);
         // 06:00: the sun is on the horizon, partly visible, so its disc is fading, not dark
         expect(environment.sunVisibility).toBeGreaterThan(0);
         expect(environment.sunVisibility).toBeLessThan(1);

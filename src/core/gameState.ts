@@ -19,7 +19,6 @@ export type GameMode = 'main_menu' | 'world_3d' | 'instance_3d' | 'scene_2d' | '
 // TODO: Establish a differentiation between exploration in the world and in the instance
 export interface DiscreteState {
     gameMode: GameMode;
-    debugHUDVisible: boolean;
     instanceIsActive: boolean;
     instanceIsTransitioning: boolean;
     instanceTransitionDirection: 1 | -1;
@@ -65,7 +64,6 @@ export const createGameState = (initialMode: GameMode = 'world_3d'): GameState =
         gameMode: initialMode,
         instanceIsOpen: false,
         isPaused: false,
-        debugHUDVisible: false,
         instanceIsActive: false,
         instanceIsTransitioning: false,
         instanceTransitionDirection: 1,

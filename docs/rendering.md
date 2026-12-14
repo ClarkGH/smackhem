@@ -306,7 +306,6 @@ The sun and moon are part of the sky: discs drawn **in the sky shader**, after t
 - **Visibility:** each disc is blended into the sky by its body's visibility (0–1), so a setting sun fades **into** the sky behind it, halo included, instead of darkening into a blot.
   - Sun fades in at dawn, fades out at dusk
   - Moon fades in at dusk, fades out at dawn
-- `EnvironmentSystem` still computes `sunPosition` / `moonPosition` (along each direction, just inside the camera's far distance) for the debug HUD.
 
 **Time Mapping:**
 
