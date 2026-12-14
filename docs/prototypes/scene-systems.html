@@ -616,7 +616,8 @@ const updateEnemy = (e) => {
     case 'lunge':
       e.t -= DT;
       step(e.lungeDir * 420, 0);
-      if (Math.abs(dx(p.x, e.x)) < 36 && Math.abs(p.z - e.z) < 16 && p.y < 48 && p.inv <= 0) hurtPlayer(e);
+      // A hit, guarded or not, ends the lunge: it bounces off you instead of running through and turning your guard
+      if (Math.abs(dx(p.x, e.x)) < 36 && Math.abs(p.z - e.z) < 16 && p.y < 48 && p.inv <= 0) { hurtPlayer(e); e.t = 0; }
       if (e.t <= 0) { e.state = 'recover'; e.t = 0.9; }
       break;
 
