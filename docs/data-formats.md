@@ -242,4 +242,5 @@ interface SaveData {
 - **[Battle](battle.md)** - Fights: starting one, turns and ATB, commands, the field and battle camera
 - **[Controls](controls.md)** - Keyboard, mouse and controller bindings
 - **[Project Structure](project-structure.md)** - Code organization and project structure
+- **[Performance](performance.md)** - Code size and boot time on every commit: method, results, limits
 - **[Porting Strategy](porting-strategy.md)** - Porting approach, learning path, and publishing

@@ -339,4 +339,5 @@ Open, for later:
 - **[Controls](controls.md)** - Keyboard, mouse and controller bindings
 - **[Data Formats](data-formats.md)** - Chunk, settings, and save data formats
 - **[Project Structure](project-structure.md)** - Code organization and project structure
+- **[Performance](performance.md)** - Code size and boot time on every commit: method, results, limits
 - **[Porting Strategy](porting-strategy.md)** - Porting approach, learning path, and publishing

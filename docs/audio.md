@@ -176,7 +176,7 @@ Asset loading in Smackhem originally risked becoming a monolithic "God Asset Loa
 
 1. **Different Hardware Targets**: On native platforms and consoles, audio buffers route to sound chip memory or dedicated audio mixing threads (e.g., miniaudio, SDL_mixer, OpenAL). Textures route to GPU VRAM via graphics APIs, and chunks stream from disk into spatial world grids. Tying them together creates an artificial dependency tangle.
 2. **AudioService Owns Audio Loading**: Just as [`Renderer`](rendering.md) owns mesh generation and texture loading (`loadTexture`), the `AudioService` owns sound loading, playback, and category mixing. There is no need for a separate loader interface.
-3. **Opaque Handles (Constraints P-1, P-2)**: Core logic only holds an opaque `SoundHandle` (`{ readonly id: string }`). Core never knows about `AudioBuffer`, `AudioContext`, or hardware sound cards.
+3. **Opaque Handles ([Constraints N-1, N-2](architecture.md#what-keeps-the-port-straightforward))**: Core logic only holds an opaque `SoundHandle` (`{ readonly id: string }`). Core never knows about `AudioBuffer`, `AudioContext`, or hardware sound cards.
 4. **Logical IDs (Rule A-1)**: Sounds are always requested by logical ID (`loadSound('ui_menu_select')`), never raw file paths or URLs. Path mapping (`/assets/audio/ui_menu_select.ogg`) is strictly a backend concern.
 
 ## AudioSystem: one voice per sound
@@ -456,4 +456,5 @@ Parked, waiting for the thing that makes them real:
 - **[Controls](controls.md)** - Keyboard, mouse and controller bindings
 - **[Data Formats](data-formats.md)** - Chunk, settings, and save data formats
 - **[Project Structure](project-structure.md)** - Code organization and project structure
+- **[Performance](performance.md)** - Code size and boot time on every commit: method, results, limits
 - **[Porting Strategy](porting-strategy.md)** - Porting approach, learning path, and publishing

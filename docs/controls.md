@@ -99,4 +99,5 @@ The Debug screen's rows are explained where they're used: Wireframe, Shadows, Sh
 - **[Battle](battle.md)** - Fights: starting one, turns and ATB, commands, the field and battle camera
 - **[Data Formats](data-formats.md)** - Chunk, settings, and save data formats
 - **[Project Structure](project-structure.md)** - Code organization and project structure
+- **[Performance](performance.md)** - Code size and boot time on every commit: method, results, limits
 - **[Porting Strategy](porting-strategy.md)** - Porting approach, learning path, and publishing
