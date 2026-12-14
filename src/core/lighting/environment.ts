@@ -62,6 +62,9 @@ export default class EnvironmentSystem {
     // 0..1, 0 means no shadows this frame
     public shadowStrength = 0.0;
 
+    // Which body shadowLightDirection is this frame
+    public shadowCaster: 'sun' | 'moon' = 'sun';
+
     public timeOfDay = 0.0;
 
     // Sim time wrapped to the cloud cycle. From sim time, not the time of day, so a Debug
@@ -121,6 +124,7 @@ export default class EnvironmentSystem {
         const sunCasts = this.sunVisibility >= this.moonVisibility;
         const caster = sunCasts ? this.lightDirection : this.moonLightDirection;
         const casterVisibility = sunCasts ? this.sunVisibility : this.moonVisibility;
+        this.shadowCaster = sunCasts ? 'sun' : 'moon';
         this.shadowLightDirection.x = caster.x;
         this.shadowLightDirection.y = caster.y;
         this.shadowLightDirection.z = caster.z;

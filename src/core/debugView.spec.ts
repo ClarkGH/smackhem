@@ -3,13 +3,19 @@ import DebugViewBuilder from './debugView';
 import { createCamera } from './camera';
 import { createGameState, type GameMode } from './gameState';
 import { World, CHUNK_SIZE } from './world';
+import EnvironmentSystem from './lighting/environment';
 
-const SUN = { x: 0, y: 1, z: 0 };
+// The environment at noon, through the debug override
+const noon = (): EnvironmentSystem => {
+    const environment = new EnvironmentSystem();
+    environment.update(createGameState(), 0.5);
+    return environment;
+};
 
-const fillIn = (builder: DebugViewBuilder, mode: GameMode, x = 0) => {
+const fillIn = (builder: DebugViewBuilder, mode: GameMode, x = 0, environment = noon()) => {
     const camera = createCamera();
     camera.position.x = x;
-    return builder.fill(createGameState(mode), camera, SUN, 0.5, new World());
+    return builder.fill(createGameState(mode), camera, environment, new World(), 1 / 60);
 };
 
 describe('DebugViewBuilder', () => {
@@ -34,13 +40,22 @@ describe('DebugViewBuilder', () => {
         expect(fillIn(builder, 'world_3d').world).toBe(world);
     });
 
-    it('copies the sun rather than holding the caller\'s vector', () => {
-        const builder = new DebugViewBuilder();
+    it('copies the sun rather than holding the environment\'s vector', () => {
+        const environment = noon();
 
-        const view = fillIn(builder, 'world_3d');
+        const view = fillIn(new DebugViewBuilder(), 'world_3d', 0, environment);
 
-        expect(view.world?.sunDirection).toEqual(SUN);
-        expect(view.world?.sunDirection).not.toBe(SUN);
+        expect(view.world?.sunDirection).toEqual(environment.lightDirection);
+        expect(view.world?.sunDirection).not.toBe(environment.lightDirection);
+    });
+
+    it('takes the shadow caster and strength from the environment', () => {
+        const environment = noon();
+
+        const view = fillIn(new DebugViewBuilder(), 'world_3d', 0, environment);
+
+        expect(view.world?.shadowCaster).toBe('sun');
+        expect(view.world?.shadowStrength).toBe(environment.shadowStrength);
     });
 
     it('follows the camera into the next chunk', () => {
@@ -56,6 +71,7 @@ describe('DebugViewBuilder', () => {
         const view = fillIn(new DebugViewBuilder(), mode);
 
         expect(view.gameMode).toBe(mode);
+        expect(view.stats.frameMs).toBeCloseTo(1000 / 60, 9);
         expect(view.world).toBeNull();
         expect(view.instance).toBeNull();
     });

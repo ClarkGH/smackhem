@@ -3,6 +3,7 @@ import type { Vec3 } from '../types/common';
 import type { Camera } from './camera';
 import type { GameState } from './gameState';
 import { World } from './world';
+import type EnvironmentSystem from './lighting/environment';
 
 // DebugView's sections, writable here only: the overlay gets them read-only
 interface WorldSection {
@@ -12,10 +13,19 @@ interface WorldSection {
     currentChunk: { x: number; z: number; hasContent: boolean };
     timeOfDay: number;
     sunDirection: Vec3;
+    shadowCaster: 'sun' | 'moon';
+    shadowStrength: number;
 }
 
 interface InstanceSection {
     position: Vec3;
+}
+
+interface WritableView {
+    gameMode: string;
+    stats: { frameMs: number };
+    world: WorldSection | null;
+    instance: InstanceSection | null;
 }
 
 /**
@@ -30,12 +40,15 @@ export default class DebugViewBuilder {
         currentChunk: { x: 0, z: 0, hasContent: false },
         timeOfDay: 0,
         sunDirection: { x: 0, y: 0, z: 0 },
+        shadowCaster: 'sun',
+        shadowStrength: 0,
     };
 
     private readonly instanceSection: InstanceSection = { position: { x: 0, y: 0, z: 0 } };
 
-    private readonly view: { gameMode: string; world: WorldSection | null; instance: InstanceSection | null } = {
+    private readonly view: WritableView = {
         gameMode: '',
+        stats: { frameMs: 0 },
         world: null,
         instance: null,
     };
@@ -51,17 +64,18 @@ export default class DebugViewBuilder {
     public fill(
         gameState: GameState,
         camera: Readonly<Camera>,
-        sunDirection: Readonly<Vec3>,
-        timeOfDay: number,
+        environment: Readonly<EnvironmentSystem>,
         world: World,
+        frameSeconds: number,
     ): Readonly<DebugView> {
         const { discrete } = gameState;
         const { view } = this;
         view.gameMode = discrete.gameMode;
+        view.stats.frameMs = frameSeconds * 1000;
 
         const inInstance = discrete.gameMode === 'instance_3d';
         view.world = inInstance || discrete.gameMode === 'world_3d'
-            ? this.fillWorld(camera, sunDirection, timeOfDay, world)
+            ? this.fillWorld(camera, environment, world)
             : null;
 
         if (inInstance) {
@@ -75,17 +89,20 @@ export default class DebugViewBuilder {
         return view;
     }
 
-    private fillWorld(camera: Readonly<Camera>, sunDirection: Readonly<Vec3>, timeOfDay: number, world: World): WorldSection {
+    private fillWorld(camera: Readonly<Camera>, environment: Readonly<EnvironmentSystem>, world: World): WorldSection {
         const section = this.worldSection;
         section.cameraPosition.x = camera.position.x;
         section.cameraPosition.y = camera.position.y;
         section.cameraPosition.z = camera.position.z;
         section.yaw = camera.yaw;
         section.pitch = camera.pitch;
-        section.timeOfDay = timeOfDay;
-        section.sunDirection.x = sunDirection.x;
-        section.sunDirection.y = sunDirection.y;
-        section.sunDirection.z = sunDirection.z;
+        section.timeOfDay = environment.timeOfDay;
+        const sun = environment.lightDirection;
+        section.sunDirection.x = sun.x;
+        section.sunDirection.y = sun.y;
+        section.sunDirection.z = sun.z;
+        section.shadowCaster = environment.shadowCaster;
+        section.shadowStrength = environment.shadowStrength;
 
         const chunkX = World.getChunkIndex(camera.position.x);
         const chunkZ = World.getChunkIndex(camera.position.z);

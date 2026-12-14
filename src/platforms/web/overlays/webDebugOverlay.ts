@@ -4,6 +4,12 @@ import type { Vec3 } from '../../../types/common';
 // Text changes about 5 times a second: fast enough to follow, slow enough to read
 const TEXT_REFRESH_MS = 200;
 
+// Color only for trouble, so it means something when it shows
+const FPS_WARN = 50;
+const FPS_BAD = 30;
+const WARN_COLOR = '#e5c07b';
+const BAD_COLOR = '#ef6b73';
+
 const DEG_PER_RAD = 180 / Math.PI;
 
 // Signed and padded, so columns stay put as signs flip
@@ -21,7 +27,21 @@ const clock = (timeOfDay: number): string => {
     return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 };
 
-// The view as text, one row per line, a blank line between sections
+// The frame rate line, from the frames averaged since the last refresh
+export const formatStats = (frames: number, totalMs: number): string => {
+    if (frames === 0 || totalMs <= 0) return '  - fps      - ms';
+    const fps = (frames * 1000) / totalMs;
+    return `${fps.toFixed(0).padStart(3)} fps  ${(totalMs / frames).toFixed(1).padStart(5)} ms`;
+};
+
+export const fpsColor = (frames: number, totalMs: number): string => {
+    if (frames === 0 || totalMs <= 0) return '';
+    const fps = (frames * 1000) / totalMs;
+    if (fps < FPS_BAD) return BAD_COLOR;
+    return fps < FPS_WARN ? WARN_COLOR : '';
+};
+
+// Everything under the frame rate line, one row per line, a blank line between sections
 export const formatDebugView = (view: Readonly<DebugView>): string => {
     const rows = [`mode   ${view.gameMode}`];
 
@@ -32,13 +52,17 @@ export const formatDebugView = (view: Readonly<DebugView>): string => {
         const { currentChunk } = world;
         const sunDeg = Math.asin(Math.max(-1, Math.min(1, world.sunDirection.y))) * DEG_PER_RAD;
         const sun = sunDeg >= 0 ? `${sunDeg.toFixed(0)}° up` : `${(-sunDeg).toFixed(0)}° below`;
+        // Rounded first, so a strength under 0.5% reads as none rather than "shadows 0%"
+        const percent = Math.round(world.shadowStrength * 100);
+        const shadows = percent > 0 ? `shadows ${percent}%` : 'no shadows';
         rows.push(
             '',
             `pos   ${vec(world.cameraPosition)}`,
             `chunk  ${currentChunk.x},${currentChunk.z}  ${currentChunk.hasContent ? 'json' : 'empty'}`,
             `face   ${cardinal} ${yawDeg.toFixed(1).padStart(5)}°  pitch ${signed(world.pitch * DEG_PER_RAD, 1, 6)}°`,
-            `time   ${clock(world.timeOfDay)}`,
+            `time   ${clock(world.timeOfDay)} (${world.timeOfDay.toFixed(3)})`,
             `sun    ${sun}`,
+            `light  ${world.shadowCaster}, ${shadows}`,
         );
     }
     if (instance) {
@@ -50,15 +74,24 @@ export const formatDebugView = (view: Readonly<DebugView>): string => {
 /**
  * Web debug overlay: the F3 panel, DOM text so it stays sharp at any Render Scale.
  * Under the pause menu (z 900), so an open menu covers it.
+ * Paced by the frame times core sends, so it needs no timer of its own.
  */
 export default class WebDebugOverlay implements DebugOverlay {
     private readonly panel: HTMLPreElement;
 
-    // When the text last changed, -Infinity while hidden so showing it draws at once
-    private textAt = -Infinity;
+    private readonly statsRow: HTMLSpanElement;
 
-    // The platform's own timer, for the refresh only; core's time still comes from the clock (T-1)
-    constructor(container: HTMLElement, private now: () => number = () => performance.now()) {
+    private readonly body: HTMLSpanElement;
+
+    // The frames since the text last changed, averaged into the frame rate line
+    private windowFrames = 0;
+
+    private windowMs = 0;
+
+    // So the first view after showing draws at once
+    private shown = false;
+
+    constructor(container: HTMLElement) {
         if (getComputedStyle(container).position === 'static') {
             container.style.position = 'relative';
         }
@@ -80,21 +113,36 @@ export default class WebDebugOverlay implements DebugOverlay {
             whiteSpace: 'pre',
             pointerEvents: 'none',
         });
+        const statsRow = document.createElement('span');
+        const body = document.createElement('span');
+        panel.appendChild(statsRow);
+        panel.appendChild(body);
         container.appendChild(panel);
         this.panel = panel;
+        this.statsRow = statsRow;
+        this.body = body;
     }
 
     public render(view: Readonly<DebugView> | null): void {
         if (!view) {
             this.panel.style.display = 'none';
-            this.textAt = -Infinity;
+            this.shown = false;
+            this.windowFrames = 0;
+            this.windowMs = 0;
             return;
         }
-        const now = this.now();
-        if (now - this.textAt >= TEXT_REFRESH_MS) {
-            this.panel.textContent = formatDebugView(view);
-            this.textAt = now;
+        this.windowFrames += 1;
+        this.windowMs += view.stats.frameMs;
+        if (this.shown && this.windowMs < TEXT_REFRESH_MS) return;
+
+        this.statsRow.textContent = formatStats(this.windowFrames, this.windowMs);
+        this.statsRow.style.color = fpsColor(this.windowFrames, this.windowMs);
+        this.body.textContent = `\n${formatDebugView(view)}`;
+        this.windowFrames = 0;
+        this.windowMs = 0;
+        if (!this.shown) {
+            this.panel.style.display = 'block';
+            this.shown = true;
         }
-        this.panel.style.display = 'block';
     }
 }

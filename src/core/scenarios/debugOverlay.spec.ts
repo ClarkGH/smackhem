@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createScenario } from '../../testing/scenario';
+import { createDebugSettings, QUARTERS_PER_DAY } from '../settings/debugSettings';
 
 describe('F3 debug overlay - scenario (stub platform)', () => {
     it('sends nothing until F3 is pressed', () => {
@@ -43,6 +44,15 @@ describe('F3 debug overlay - scenario (stub platform)', () => {
         expect(debugOverlay.renderCount).toBe(afterHide);
     });
 
+    it('sends the clock\'s frame time, not the capped catch-up', () => {
+        const { debugOverlay, press, frame } = createScenario();
+        press({ toggleDebugHUD: true });
+
+        frame(0.5);
+
+        expect(debugOverlay.lastView?.stats.frameMs).toBe(500);
+    });
+
     it('draws the camera that gets drawn, and the clock time of day', () => {
         const { debugOverlay, gameLoop, press } = createScenario();
 
@@ -64,6 +74,21 @@ describe('F3 debug overlay - scenario (stub platform)', () => {
         const sun = debugOverlay.lastView?.world?.sunDirection;
         expect(sun).toBeDefined();
         expect(Math.hypot(sun!.x, sun!.y, sun!.z)).toBeCloseTo(1, 6);
+    });
+
+    it.each([
+        { hour: 0, caster: 'moon' },
+        { hour: 12, caster: 'sun' },
+    ])('says the $caster casts shadows at $hour:00', ({ hour, caster }) => {
+        const debugSettings = createDebugSettings();
+        debugSettings.timeOfDayQuarter = (hour / 24) * QUARTERS_PER_DAY;
+        const { debugOverlay, press } = createScenario({ debugSettings });
+
+        press({ toggleDebugHUD: true });
+
+        const world = debugOverlay.lastView?.world;
+        expect(world?.shadowCaster).toBe(caster);
+        expect(world?.shadowStrength).toBeGreaterThan(0);
     });
 
     it('notices the current chunk finish loading while the camera stands in it', () => {

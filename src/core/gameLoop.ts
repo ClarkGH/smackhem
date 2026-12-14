@@ -131,6 +131,9 @@ export class GameLoop {
     // Whether the debug overlay is up, so hiding it is sent once, not every frame after
     private debugOverlayShown = false;
 
+    // This frame's length from the clock, before MAX_FRAME_DT caps it, for the debug overlay
+    private frameSeconds = 0;
+
     private menuOverlay?: MenuOverlay;
 
     private battleOverlay?: BattleOverlay;
@@ -454,6 +457,7 @@ export class GameLoop {
     }
 
     public update(deltaTime: number): void {
+        this.frameSeconds = deltaTime;
         this.accumulator += Math.min(deltaTime, MAX_FRAME_DT);
 
         const intentSnapshot = this.input.getIntent();
@@ -645,13 +649,12 @@ export class GameLoop {
         const overlay = this.debugOverlay;
         if (!overlay) return;
         if (this.debugOverlayWanted) {
-            const environment = this.environmentSystem;
             overlay.render(this.debugViewBuilder.fill(
                 this.gameState,
                 camera,
-                environment.lightDirection,
-                environment.timeOfDay,
+                this.environmentSystem,
                 this.world,
+                this.frameSeconds,
             ));
             this.debugOverlayShown = true;
         } else if (this.debugOverlayShown) {

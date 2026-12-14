@@ -6,6 +6,8 @@ import type { Vec3 } from '../types/common';
  */
 export interface DebugView {
     gameMode: string;
+    // Every mode. The clock's frame time before the catch-up cap, so a stall shows at its real length.
+    stats: Readonly<{ frameMs: number }>;
     // Null in modes with no world (menus, battle)
     world: Readonly<{
         cameraPosition: Readonly<Vec3>;
@@ -17,6 +19,10 @@ export interface DebugView {
         timeOfDay: number;
         // Towards the sun, unit length. Below 0 on y is under the horizon
         sunDirection: Readonly<Vec3>;
+        // The body shadows come from this frame: the more visible of the two
+        shadowCaster: 'sun' | 'moon';
+        // 0..1, 0 means no shadows: the caster is low or below the horizon
+        shadowStrength: number;
     }> | null;
     // Null outside the instance
     instance: Readonly<{ position: Readonly<Vec3> }> | null;

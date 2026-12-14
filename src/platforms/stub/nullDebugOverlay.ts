@@ -19,6 +19,7 @@ export default class NullDebugOverlay implements DebugOverlay {
         const { world, instance } = view;
         this.lastView = {
             gameMode: view.gameMode,
+            stats: { ...view.stats },
             world: world ? {
                 ...world,
                 cameraPosition: { ...world.cameraPosition },
