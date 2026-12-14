@@ -77,8 +77,8 @@ figcaption span { font-weight: 400; color: var(--muted); }
     <label>Mode
       <select id="mode"><option value="world_3d" selected>world_3d</option><option value="instance_3d">instance_3d</option><option value="battle_25djrpg">battle_25djrpg</option><option value="main_menu">main_menu</option></select>
     </label>
-    <label>Proposed at
-      <select id="corner"><option value="right" selected>top-right</option><option value="left">top-left, under menus</option></select>
+    <label>HUD Side (Debug screen row)
+      <select id="corner"><option value="left" selected>Left, under menus</option><option value="right">Right</option></select>
     </label>
     <label>Proposed text refresh
       <select id="refresh"><option value="5" selected>5 per second</option><option value="60">every frame</option></select>
@@ -99,7 +99,7 @@ figcaption span { font-weight: 400; color: var(--muted); }
       <div class="stage" id="stageNew">
         <canvas class="world"></canvas>
         <div class="menu"></div>
-        <pre class="new-hud right"></pre>
+        <pre class="new-hud left"></pre>
       </div>
     </figure>
   </div>
@@ -110,7 +110,7 @@ figcaption span { font-weight: 400; color: var(--muted); }
       <li><b>Render Scale 0.5:</b> today's text doubles in size and blurs. The proposed panel doesn't change.</li>
       <li><b>Walking:</b> today's numbers shift sideways as signs flip and change too fast to read. The proposed columns stay put.</li>
       <li><b>FPS under 50 / under 30:</b> only then does the proposed panel use color.</li>
-      <li><b>Pause menu open:</b> today's HUD sits on top of the menu rows. The proposed one goes under the menu, or moves top-right.</li>
+      <li><b>Pause menu open:</b> today's HUD sits on top of the menu rows. The proposed one goes under the menu, and the HUD Side row moves it right when the left is in the way.</li>
       <li><b>Midday sky:</b> red outlined text vs. a dark panel.</li>
       <li><b>Level Stats:</b> just the FPS line and chunk count, small enough to leave on while playing. F3 steps Off → Stats → Full; a Debug screen row does the same on a controller.</li>
       <li><b>Mode:</b> each section shows only where it applies. The world section in world_3d and the instance, the instance section in the instance, a battle section in fights (placeholder rows), only stats in menus.</li>

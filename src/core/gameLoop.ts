@@ -1,6 +1,7 @@
 import type { Renderer, TextureHandle } from '../services/renderer';
 import type { Input, PlayerIntent, Step } from '../services/input';
 import type { MenuOverlay } from '../services/menuOverlay';
+import type { DebugOverlay } from '../services/debugOverlay';
 import type { SpeechOverlay } from '../services/speechOverlay';
 import type { BattleOverlay } from '../services/battleOverlay';
 import type { PromptOverlay } from '../services/promptOverlay';
@@ -82,6 +83,8 @@ export interface GameLoopOptions {
     eventBus: TypeSafeEventBus;
     gameState: GameState;
     debugHUD?: DebugHUD;
+    // The F3 overlay, dev only, nothing shown when left out
+    debugOverlay?: DebugOverlay;
     menuOverlay?: MenuOverlay;
     // The NPC speech bubble, nothing shown when left out
     speechOverlay?: SpeechOverlay;

@@ -21,6 +21,7 @@ import {
 import { bindDisplay } from './core/settings/displaySettings';
 import { createCamera } from './core/camera';
 import type { DebugSettings } from './core/settings/debugSettings';
+import type { DebugOverlay } from './services/debugOverlay';
 import type { AudioCategory } from './services/audio';
 import type { PlatformServices } from './services/platform';
 import type { ChunkUpdater } from './core/chunkStreamer';
@@ -29,6 +30,8 @@ export interface GameSetup {
     platform: PlatformServices;
     updateChunks: ChunkUpdater;
     debugHUD?: DebugHUD;
+    // Dev only, set up in main.ts with debugSettings: the F3 overlay
+    debugOverlay?: DebugOverlay;
     // Adds the pause menu's Debug screen
     debugSettings?: DebugSettings;
 }
