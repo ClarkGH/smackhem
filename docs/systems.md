@@ -1,12 +1,9 @@
 # Systems
 
+How each part of the game works: the world and its chunks, shapes, input, instances, the party, collision, talking, scenes and menus. Each section says what a system owns and where its code is.
+
 ## Table of Contents
 
-- [Instance System](#instance-system)
-  - [Instance System Architecture](#instance-system-architecture)
-  - [Instance Transition](#instance-transition)
-  - [Instance Character Management](#instance-character-management)
-  - [Separation of Concerns](#separation-of-concerns)
 - [World System](#world-system)
   - [World Structure](#world-structure)
   - [Chunk Definition](#chunk-definition)
@@ -22,6 +19,11 @@
   - [Input Intent](#input-intent)
   - [Bare Web Input Backend](#bare-web-input-backend)
   - [Console Input Backend (Future)](#console-input-backend-future)
+- [Instance System](#instance-system)
+  - [Instance System Architecture](#instance-system-architecture)
+  - [Instance Transition](#instance-transition)
+  - [Instance Character Management](#instance-character-management)
+  - [Separation of Concerns](#separation-of-concerns)
 - [Party System (Drakkhen-Style)](#party-system-drakkhen-style)
   - [Party Structure](#party-structure)
   - [Party/Enemy Behavior](#partyenemy-behavior)
@@ -66,6 +68,8 @@ Npc {
   size: number;
   collisionAABB: AABB;
   line: string;
+  encounterId?: string;              // makes it hostile
+  startsFightOn: 'talk' | 'touch';   // always set once loaded
 }
 
 StaticMesh {
@@ -254,15 +258,7 @@ The prism allows for non-uniform scaling, creating rectangular boxes of any dime
 
 ### Input Intent
 
-Conceptual example:
-
-```typescript
-interface PlayerIntent {
-  move: Vec2;     // forward/back, strafe
-  look: Vec2;     // yaw/pitch
-  toggleCamera: boolean;
-}
-```
+`PlayerIntent` is in [services/input.ts](../src/services/input.ts): movement, look as a mouse distance (`look`) or a stick turn rate (`lookRate`), and one flag per action (interact, back, menu, menu navigation and pointer). Core reads only intent, never keys or buttons (I-1).
 
 ### Bare Web Input Backend
 
@@ -343,23 +339,14 @@ lerpVec3(a, b, t, out) {
 
 ### Instance Character Management
 
-- Each character in an instance (party member, NPC, enemy) is represented by an `InstanceCharacter`
-- Characters share the same state structure and rendering pipeline
-- Position is in 3D world space (allows proper depth testing and collision with 3D environment)
-- Future: Each character will have sprite/texture reference, collision bounds, and type identifier
+- The instance has one character so far, the circle. Its position is `GameState.instanceCharacterPosition`, in 3D world space, so depth testing and collision work as in the world.
+- Party members, NPCs and enemies in the instance will need their own sprite, collision box and type. That shape isn't designed yet.
 
 ### Separation of Concerns
 
-**`core/instance.ts`**: Instance system (manages 2D mode state and transitions)
-**`core/instanceCharacter.ts`**: Individual character/entity state (shared by party, NPCs, enemies)
-**`core/party.ts`**: Party-specific logic (party formation, relationships, leader selection)
-**`core/math/mathHelpers.ts`**: General utilities (`smoothstep`, `lerpVec3`)
-
-This separation allows:
-
-- Scalability: Can add NPCs/enemies by creating `InstanceCharacter` entities
-- Reusability: Transition and math logic is shared across entity types
-- Clear boundaries: Instance system ≠ party logic ≠ math utilities
+- **`core/instance.ts`**: instance mode state and transitions
+- **`core/party.ts`**: party logic (formation, leader). A placeholder for now
+- **`core/math/mathHelpers.ts`**: shared helpers (`smoothstep`, `lerpVec3`)
 
 ## Party System (Drakkhen-Style)
 
@@ -386,12 +373,12 @@ interface PartyMember {
   - When entering an instance (such as a dungeon or explorable area), the game will switch to a 2D view where the party remains in the scene. The player will not be able to return to first-person exploration during this time.
   - The party will always be displayed as 2D characters when in combat or exploration mode inside an instance.
   - The 3D landscape and any buildings are part of the geometry, but party models and enemies will always remain 2D.
-  - Collisions and interaction mechanAABBics will still be governed by the same 3D world logic but applied in the 2D instance (i.e., no physical simulation in the 3D world when in instances, but standard 2D interaction applies).
+  - Collisions and interaction mechanics will still be governed by the same 3D world logic but applied in the 2D instance (i.e., no physical simulation in the 3D world when in instances, but standard 2D interaction applies).
 - Offsets are relative, not simulated
 - NPCs and enemies will be 2D models with simple AI patterns that follow set behaviors, including spawning, patrolling, attacking, and reacting to player presence.
 - Enemy movement will be constrained to the 2D plane, and they will collide with some 3D environmental features.
 
-**Implementation Note**: The instance system manages all 2D characters (party members, NPCs, enemies) uniformly via `InstanceCharacter`. Party-specific logic (formation, relationships) is handled separately in the party system.
+**Implementation Note**: Party-specific logic (formation, relationships) will live in the party system, apart from the instance.
 
 This is cheap, readable, and portable.
 
@@ -443,6 +430,7 @@ The 2D scene system (more TBD). Entered from Pause → Debug → Enter 2D Scene:
   - **Main** (main → settings → accessibility): New Game, Continue, Load Game and Settings. Continue and Load stay disabled until the save system exists.
   - **Pause** (pause → settings → accessibility, and pause → quit confirm): Resume, Settings, Quit to Main Menu.
   - **Shared screens:** Settings and Accessibility are the same screens in both menus.
+  - **Game Over:** its own root, with only Return to Title. Back and Menu do nothing there. See [Battle](battle.md#ending-a-fight).
 - **Navigation:**
   - `navigate.y` moves the selection (+1 is up), wrapping around and skipping disabled items;
   - `interact` chooses the selected item;
@@ -456,7 +444,7 @@ The 2D scene system (more TBD). Entered from Pause → Debug → Enter 2D Scene:
 - **New Game:** sets `world_3d` and publishes `game_mode_changed`, using the same previous-mode pattern as the scene and instance systems.
 - **The menu owns the tick:** in `main_menu` or while paused, `GameLoop.updateSimulation` runs only the menu and returns. So one press of interact can't confirm New Game and also reach the world, such as talking to an NPC standing in front of the camera.
 - **Sound:** choosing an enabled item, or going back, plays `ui_menu_select` on the `ui` bus. Moving the selection and disabled items stay silent.
-- **Settings rows:** Master/Music/Ambient/SFX/UI volume (steps of 10%), Mouse Sensitivity and Controller Sensitivity (0.2×–2×, steps of 0.1), Invert Mouse Y and Invert Controller Y, Render Scale, Window Size (native only), Fullscreen, then Accessibility and Back.
+- **Settings rows:** Master/Music/Ambient/SFX/UI volume (steps of 10%), Mouse Sensitivity and Controller Sensitivity (0.2×–2×, steps of 0.1), Invert Mouse Y and Invert Controller Y, Battle Mode (Wait or Active), Render Scale, Window Size (native only), Fullscreen, then Accessibility and Back.
   - **Display rows depend on the platform:** the screens are built from `DisplayCapabilities`. Window Size is hidden on the web, and Fullscreen is grayed out where the browser won't allow it. The menu also redraws on any `settings_changed`, so the Fullscreen value stays true when Escape exits fullscreen. See [Rendering](rendering.md#display-size-and-resolution).
   - **Changing values:** ←/→, A/D, the D-pad or the `< >` arrows step a value, silently (the changing value is the feedback). Confirm flips a toggle, with the select sound, and does nothing on a slider.
   - **Effects:** every change publishes `settings_changed`. A volume change also publishes `audio_bus_volume_changed`.
