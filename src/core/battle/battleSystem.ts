@@ -335,7 +335,7 @@ export default class BattleSystem {
                 const member = this.takeReady(battle, 'party');
                 if (member) this.openMenu(battle, member);
             }
-            if (battle.phase.kind === 'waiting' && battle.pending === null) {
+            if (battle.phase.kind === 'waiting') {
                 const enemy = this.takeReady(battle, 'enemy');
                 if (enemy) this.setOffEnemy(battle, enemy);
             }

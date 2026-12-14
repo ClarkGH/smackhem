@@ -175,10 +175,13 @@ describe('Active and Wait - scenario (stub platform)', () => {
     it('Active: a command confirmed while an enemy plays waits, then goes before the line', () => {
         const scenario = choosingWithEnemyFilling('active');
         untilEnemySetsOff(scenario);
+        const logged = scenario.battle.log.length;
 
         confirmAttack(scenario);
         expect(scenario.battle.pending).toEqual({ actorId: 'party:0', command: { kind: 'attack', targetId: 'enemy:0' } });
-        expect(scenario.battle.phase).toMatchObject({ actingId: 'enemy:0' });
+        // The confirm press went to the menu, so the enemy's run wasn't skipped
+        expect(scenario.battle.phase).toMatchObject({ kind: 'advancing', actingId: 'enemy:0' });
+        expect(scenario.battle.log.length).toBe(logged);
 
         // The enemy's run, hit, beat and run home play out, then the party sets off
         for (let i = 0; i < 600 && scenario.battle.pending; i += 1) scenario.tick();
