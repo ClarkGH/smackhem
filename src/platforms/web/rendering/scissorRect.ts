@@ -49,3 +49,17 @@ export const logicalRectToScissor = (
     out.height = Math.abs(y1 - y0);
     return out;
 };
+
+// The overlap of a and b, written into out (no allocation). False, with out untouched, when they don't overlap at all.
+export const intersectScissor = (a: Readonly<ScissorRect>, b: Readonly<ScissorRect>, out: ScissorRect): boolean => {
+    const left = Math.max(a.x, b.x);
+    const bottom = Math.max(a.y, b.y);
+    const right = Math.min(a.x + a.width, b.x + b.width);
+    const top = Math.min(a.y + a.height, b.y + b.height);
+    if (right <= left || top <= bottom) return false;
+    out.x = left;
+    out.y = bottom;
+    out.width = right - left;
+    out.height = top - bottom;
+    return true;
+};

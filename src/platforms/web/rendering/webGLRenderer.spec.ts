@@ -250,6 +250,40 @@ describe('WebGLRenderer.clipToRect on a fake GL context', () => {
         expect(lastScissor(fake)).toEqual([100, 450, 200, 100]);
     });
 
+    describe('a fill after a clip', () => {
+        // The scissor the fill's clear ran under: the last one set before it
+        const fillScissor = (fake: FakeWebGL, color: number[]): unknown[] | undefined => {
+            const fillAt = fake.calls.findIndex((call) => call.name === 'clearColor'
+                && call.args.slice(0, 3).every((value, i) => value === color[i]));
+            if (fillAt < 0) return undefined;
+            return fake.calls.slice(0, fillAt).filter((call) => call.name === 'scissor').at(-1)?.args;
+        };
+
+        const clippedFill = (x: number, y: number, width: number, height: number): FakeWebGL => {
+            const fake = createFakeWebGL(800, 600);
+            const renderer = new WebGLRenderer(fake.canvas);
+            drawFrame(renderer, () => {
+                renderer.clear(0.15, 0.15, 0.15, 1);
+                renderer.clipToRect(100, 50, 200, 100);
+                renderer.fillRect(x, y, width, height, { x: 0.5, y: 0.25, z: 0 });
+            }, SCENE_ORTHO);
+            return fake;
+        };
+
+        it('is trimmed to the clip when it\'s bigger', () => {
+            expect(fillScissor(clippedFill(0, 0, 800, 600), [0.5, 0.25, 0])).toEqual([100, 450, 200, 100]);
+        });
+
+        it('keeps only the part inside the clip when it straddles the edge', () => {
+            // x 250..350 against the clip's 100..300; logical y 75..125 is GL y 475..525, inside the clip's 450..550
+            expect(fillScissor(clippedFill(250, 75, 100, 50), [0.5, 0.25, 0])).toEqual([250, 475, 50, 50]);
+        });
+
+        it('draws nothing when it\'s wholly outside the clip', () => {
+            expect(fillScissor(clippedFill(500, 300, 50, 50), [0.5, 0.25, 0])).toBeUndefined();
+        });
+    });
+
     it('replaces the clip on a second call, rather than intersecting the two', () => {
         const fake = createFakeWebGL(800, 600);
         const renderer = new WebGLRenderer(fake.canvas);

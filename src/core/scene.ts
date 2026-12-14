@@ -36,6 +36,11 @@ export const INVESTIGATION_ROOM: Readonly<Scene> = {
     spawn: { position: { x: 1200, y: 0, z: 100 }, facing: 1 },
 };
 
+// Every scene by id, so anything holding only a SceneId (RenderSystem, saves) can find its ring and depth
+export const SCENES: Readonly<Record<SceneId, Readonly<Scene>>> = {
+    'debug_home.investigation_room': INVESTIGATION_ROOM,
+};
+
 export class Scene2DSystem {
     public readonly scene: Readonly<Scene> = INVESTIGATION_ROOM;
 
@@ -104,6 +109,7 @@ export class Scene2DSystem {
         scenePosition.y = position.y;
         scenePosition.z = position.z;
         discreteState.sceneFacing = facing;
+        discreteState.sceneId = this.scene.id;
     }
 
     public exit(gameState: GameState): void {
@@ -117,6 +123,7 @@ export class Scene2DSystem {
 
         discreteState.sceneIsTransitioning = false;
         interpolatedState.sceneTransitionProgress = 0.0;
+        discreteState.sceneId = null;
 
         if (discreteState.savedCameraState) {
             interpolatedState.cameraPosition = { ...discreteState.savedCameraState.position };

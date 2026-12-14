@@ -7,8 +7,9 @@ import {
 import { createScenario, type Scenario } from '../../testing/scenario';
 import { createDebugSettings } from '../settings/debugSettings';
 import {
-    INVESTIGATION_ROOM, SCENE_DEPTH_SPEED, SCENE_SPEED, SCENE_SPRITE_SIZE, SCENE_WIDTH_PX,
+    INVESTIGATION_ROOM, SCENES, SCENE_DEPTH_SPEED, SCENE_SPEED, SCENE_SPRITE_SIZE, SCENE_WIDTH_PX,
 } from '../scene';
+import { SCENE_MARKER_SPACING } from '../lighting/renderSystem';
 import { dx, wrapX } from '../lane';
 
 const { ring, depth, spawn } = INVESTIGATION_ROOM;
@@ -139,6 +140,17 @@ describe('2D scene entry - scenario (stub platform)', () => {
         expect(gameState.discrete.sceneFacing).toBe(spawn.facing);
     });
 
+    it('knows which scene you\'re in, and forgets it when you leave', () => {
+        const scenario = createScenario({ debugSettings: createDebugSettings() });
+        expect(scenario.gameState.discrete.sceneId).toBeNull();
+
+        scenario.enterScene();
+        expect(scenario.gameState.discrete.sceneId).toBe(INVESTIGATION_ROOM.id);
+
+        scenario.press({ interact: true });
+        expect(scenario.gameState.discrete.sceneId).toBeNull();
+    });
+
     it('copies the spawn in, so walking never moves the spawn itself', () => {
         const scenario = createScenario({ debugSettings: createDebugSettings() });
         const before = { ...spawn.position };
@@ -148,6 +160,21 @@ describe('2D scene entry - scenario (stub platform)', () => {
         scenario.tick(30);
 
         expect(spawn.position).toEqual(before);
+    });
+});
+
+describe('Every scene', () => {
+    // Otherwise the floor lines bunch up or gap where the ring joins
+    it('has a ring the floor lines divide evenly', () => {
+        Object.values(SCENES).forEach((scene) => {
+            expect(scene.ring % SCENE_MARKER_SPACING).toBe(0);
+        });
+    });
+
+    it('is listed under its own id', () => {
+        Object.entries(SCENES).forEach(([id, scene]) => {
+            expect(scene.id).toBe(id);
+        });
     });
 });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { logicalRectToScissor, type ScissorRect } from './scissorRect';
+import { intersectScissor, logicalRectToScissor, type ScissorRect } from './scissorRect';
 import { fitLogicalOrtho, orthographic } from '../../../core/math/mathHelpers';
 import type { Mat4 } from '../../../types/common';
 
@@ -70,5 +70,33 @@ describe('logicalRectToScissor', () => {
             x: 0, y: 0, width: 0, height: 0,
         };
         expect(logicalRectToScissor(sceneOrtho(800, 600), 0, 0, 10, 10, 800, 600, out)).toBe(out);
+    });
+});
+
+describe('intersectScissor', () => {
+    const rect = (x: number, y: number, width: number, height: number): ScissorRect => ({
+        x, y, width, height,
+    });
+
+    it('gives the overlap of two rects that cross', () => {
+        const out = rect(-1, -1, -1, -1);
+
+        expect(intersectScissor(rect(0, 0, 100, 100), rect(50, 25, 100, 50), out)).toBe(true);
+        expect(out).toEqual(rect(50, 25, 50, 50));
+    });
+
+    it('gives the inner rect when one holds the other', () => {
+        const out = rect(-1, -1, -1, -1);
+
+        expect(intersectScissor(rect(0, 0, 800, 600), rect(100, 450, 200, 100), out)).toBe(true);
+        expect(out).toEqual(rect(100, 450, 200, 100));
+    });
+
+    it('says no, leaving out alone, for rects that are apart or only touch', () => {
+        const out = rect(-1, -1, -1, -1);
+
+        expect(intersectScissor(rect(0, 0, 10, 10), rect(20, 0, 10, 10), out)).toBe(false);
+        expect(intersectScissor(rect(0, 0, 10, 10), rect(10, 0, 10, 10), out)).toBe(false);
+        expect(out).toEqual(rect(-1, -1, -1, -1));
     });
 });

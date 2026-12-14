@@ -10,9 +10,9 @@ import { createScenario, type Scenario } from '../../testing/scenario';
 import { createDebugSettings } from '../settings/debugSettings';
 import { projectPointInto } from '../math/mathHelpers';
 import {
-    SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_WIDTH_PX, SCENE_HEIGHT_PX, SCENE_SPRITE_SIZE,
+    INVESTIGATION_ROOM, SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_WIDTH_PX, SCENE_HEIGHT_PX, SCENE_SPRITE_SIZE,
 } from '../scene';
-import { SCENE_BACK_Y } from '../lighting/renderSystem';
+import { SCENE_BACK_Y, SCENE_MARKER_WIDTH } from '../lighting/renderSystem';
 
 type Draw =
     | { kind: 'clear'; r: number; g: number; b: number; a: number }
@@ -74,7 +74,8 @@ describe('Drawing the scene - scenario (stub platform)', () => {
 
         scenario.tick();
 
-        expect(draws.filter((draw) => draw.kind === 'clear' || draw.kind === 'fillRect').map((draw) => {
+        // The first two: the floor lines are fills too, and come after (below)
+        expect(draws.filter((draw) => draw.kind === 'clear' || draw.kind === 'fillRect').slice(0, 2).map((draw) => {
             if (draw.kind !== 'fillRect') return draw;
             const {
                 kind, x, y, width, height, color,
@@ -158,7 +159,8 @@ describe('Drawing the scene - scenario (stub platform)', () => {
         scenario.tick();
 
         const kinds = draws.filter((draw) => draw.kind !== 'mesh').map((draw) => draw.kind);
-        expect(kinds).toEqual(['clear', 'fillRect', 'clip']);
+        expect(kinds.slice(0, 3)).toEqual(['clear', 'fillRect', 'clip']);
+        expect(kinds.filter((kind) => kind === 'clip')).toHaveLength(1);
         const fill = draws.find((draw) => draw.kind === 'fillRect');
         const clip = draws.find((draw) => draw.kind === 'clip');
         if (fill?.kind !== 'fillRect' || clip?.kind !== 'clip') throw new Error('No fill or no clip this frame');
@@ -194,6 +196,76 @@ describe('Drawing the scene - scenario (stub platform)', () => {
             const expected = toNdc(viewProj, SCENE_WIDTH_PX / 2, SCENE_BACK_Y + z - SCENE_SPRITE_SIZE / 2);
             expect(drawn.x).toBeCloseTo(expected.x, 6);
             expect(drawn.y).toBeCloseTo(expected.y, 6);
+        });
+    });
+
+    describe('the floor lines', () => {
+        // Where each floor line's middle is on screen, left to right. A line spans the lane's whole depth.
+        const lineCenters = (draws: Draw[]): number[] => draws
+            .flatMap((draw) => (draw.kind === 'fillRect' && draw.height === INVESTIGATION_ROOM.depth ? [draw.x + draw.width / 2] : []))
+            .sort((a, b) => a - b);
+
+        const frameAt = (x: number): Draw[] => {
+            scenario.enterScene();
+            scenario.gameState.interpolated.scenePosition.x = x;
+            const draws = recordDraws(scenario);
+            scenario.tick();
+            return draws;
+        };
+
+        it('draws one every SCENE_MARKER_SPACING across the game area, from the back of the lane to the front', () => {
+            const draws = frameAt(INVESTIGATION_ROOM.spawn.position.x);
+
+            // The spawn sits on a line, so one is under you and the end ones are half off screen
+            expect(lineCenters(draws)).toEqual([0, 100, 200, 300, 400, 500, 600, 700, 800]);
+            draws.forEach((draw) => {
+                if (draw.kind !== 'fillRect' || draw.height !== INVESTIGATION_ROOM.depth) return;
+                expect(draw.y).toBe(SCENE_BACK_Y);
+                expect(draw.width).toBe(SCENE_MARKER_WIDTH);
+            });
+        });
+
+        it('scrolls them the other way by exactly what you walked', () => {
+            const centers = lineCenters(frameAt(INVESTIGATION_ROOM.spawn.position.x + 30));
+
+            expect(centers).toEqual([70, 170, 270, 370, 470, 570, 670, 770]);
+        });
+
+        it('keeps them evenly spaced across the ring\'s seam, with no gap or doubled line', () => {
+            const centers = lineCenters(frameAt(20));
+
+            expect(centers).toEqual([80, 180, 280, 380, 480, 580, 680, 780]);
+        });
+
+        it('marks the lane\'s back and front edges across the whole game area', () => {
+            const edges = frameAt(INVESTIGATION_ROOM.spawn.position.x).flatMap((draw) => (
+                draw.kind === 'fillRect' && draw.width === SCENE_WIDTH_PX && draw.height === SCENE_MARKER_WIDTH
+                    ? [{ x: draw.x, middle: draw.y + draw.height / 2 }] : []));
+
+            expect(edges).toEqual([
+                { x: 0, middle: SCENE_BACK_Y },
+                { x: 0, middle: SCENE_BACK_Y + INVESTIGATION_ROOM.depth },
+            ]);
+        });
+
+        it('draws them after the clip and before you, so you stand on them and they stay in the game area', async () => {
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+            const order: string[] = [];
+            const draws = frameAt(INVESTIGATION_ROOM.spawn.position.x);
+            vi.spyOn(scenario.renderer, 'drawScreenQuad').mockImplementation(() => { order.push('you'); });
+            vi.spyOn(scenario.renderer, 'fillRect').mockImplementation((_x, _y, _w, height) => {
+                order.push(height === INVESTIGATION_ROOM.depth ? 'line' : 'fill');
+            });
+            vi.spyOn(scenario.renderer, 'clipToRect').mockImplementation(() => { order.push('clip'); });
+            expect(lineCenters(draws).length).toBeGreaterThan(0);
+
+            scenario.tick();
+
+            const clipAt = order.indexOf('clip');
+            const youAt = order.indexOf('you');
+            expect(youAt).toBeGreaterThan(-1);
+            expect(order.indexOf('line')).toBeGreaterThan(clipAt);
+            expect(order.lastIndexOf('line')).toBeLessThan(youAt);
         });
     });
 

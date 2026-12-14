@@ -93,14 +93,15 @@ Each `scene_2d` frame, in `RenderSystem`:
 1. `setViewProjection` with the scene's orthographic projection: logical units, y down, (0, 0) at the game area's top-left.
 2. `clear` to the bezel color. A frame that opens with a clear skips the sky pass, which would paint over it.
 3. `fillRect` the game area black.
-4. `clipToRect` the game area. Every draw after it this frame stays inside, except `fillRect`, which sets its own rect.
-5. The scene's sprites.
+4. `clipToRect` the game area. Every draw after it this frame stays inside, fills included.
+5. The floor: a line across the lane every `SCENE_MARKER_SPACING` (100), placed through `dx` so they run on across the ring's seam, and the lane's back and front edges. Walking left and right scrolls them under you.
+6. The scene's sprites.
 
 **The clip's rules:**
 
 - **It ends with the frame.** The renderer turns it off at the end of `endFrame`'s replay, and again in `beginFrame` before its clear. Core never turns it off, so a forgotten "clip off" can't exist, and a renderer bug costs at most part of one frame.
 - **A second call replaces it** instead of intersecting with it. Nothing nests yet.
-- **One owner.** In the WebGL renderer every scissor change goes through one method, so `fillRect` (itself a scissored clear) puts the clip back afterwards instead of turning it off.
+- **One owner.** In the WebGL renderer every scissor change goes through one method, so `fillRect` (itself a scissored clear) is trimmed to the clip, and the clip goes back on afterwards.
 - **It's recorded, like every draw.** The rect becomes pixels when `clipToRect` is called and replays in order. The shadow depth pass runs before the replay, so it never sees the clip.
 - **Orthographic only**, like `fillRect`: the rect is in logical units under the current view projection.
 

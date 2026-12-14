@@ -34,6 +34,8 @@ export interface DiscreteState {
     sceneTransitionDirection: 1 | -1;
     // A step, not blended. From the spawn on every entry
     sceneFacing: SceneFacing;
+    // The scene you're in, null outside one. Set on entry. RenderSystem needs its ring; saves (M3) will need it too.
+    sceneId: SceneId | null;
     isPaused: boolean;
     // From the instance starting to open until it has fully closed, a fight started inside it included.
     // The world's time, movement and look stop while it's set.
@@ -80,6 +82,7 @@ export const createGameState = (initialMode: GameMode = 'world_3d'): GameState =
         sceneIsTransitioning: false,
         sceneTransitionDirection: 1,
         sceneFacing: 1,
+        sceneId: null,
         isTransitioningPitch: false,
         targetPitch: 0,
         activeSpeech: null,

@@ -15,14 +15,19 @@ import EnvironmentSystem from './environment';
 import { Vec3, Mat4 } from '../../types/common';
 import { getCameraMatrixInto, INSTANCE_CHARACTER_SIZE } from '../camera';
 import {
-    SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_HEIGHT_PX, SCENE_SPRITE_SIZE, SCENE_WIDTH_PX,
+    SCENES, SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_HEIGHT_PX, SCENE_SPRITE_SIZE, SCENE_WIDTH_PX, type Scene,
 } from '../scene';
+import { dx } from '../lane';
 import {
     matrixMultiplyInto, orthographic, fitLogicalOrtho, projectPointInto,
 } from '../math/mathHelpers';
 
 // The lane's back edge on screen: a point at depth z and height y lands at BACK_Y + z - y (scene spike, The lane)
 export const SCENE_BACK_Y = 360;
+// Floor lines across the lane, so walking visibly scrolls. Must divide every scene's ring, or the seam shows as a gap.
+export const SCENE_MARKER_SPACING = 100;
+export const SCENE_MARKER_WIDTH = 2;
+const SCENE_MARKER_COLOR: Readonly<Vec3> = { x: 0.25, y: 0.25, z: 0.25 };
 
 // The sky colors copied from the palette each frame, listed once rather than every frame (M-1)
 const SKY_COLOR_FIELDS = ['horizon', 'upper', 'zenith', 'glow', 'cloudLight', 'cloudMid', 'cloudShadow'] as const;
@@ -265,6 +270,22 @@ export default class RenderSystem {
             .catch((error) => { console.error(`Failed to load billboard texture '${assetId}':`, error); });
     }
 
+    // Lines across the lane every SCENE_MARKER_SPACING, placed through dx so they run on across the seam, then the back and front edges
+    private drawSceneFloor(scene: Readonly<Scene>, cameraX: number): void {
+        const middle = SCENE_WIDTH_PX / 2;
+        const half = SCENE_MARKER_WIDTH / 2;
+        // Any part on screen: the clip trims the rest
+        const reach = middle + half;
+        for (let spot = 0; spot < scene.ring; spot += SCENE_MARKER_SPACING) {
+            const offset = dx(spot, cameraX, scene.ring);
+            if (Math.abs(offset) <= reach) {
+                this.renderer.fillRect?.(middle + offset - half, SCENE_BACK_Y, SCENE_MARKER_WIDTH, scene.depth, SCENE_MARKER_COLOR);
+            }
+        }
+        this.renderer.fillRect?.(0, SCENE_BACK_Y - half, SCENE_WIDTH_PX, SCENE_MARKER_WIDTH, SCENE_MARKER_COLOR);
+        this.renderer.fillRect?.(0, SCENE_BACK_Y + scene.depth - half, SCENE_WIDTH_PX, SCENE_MARKER_WIDTH, SCENE_MARKER_COLOR);
+    }
+
     /**
      * Where a world point lands on screen, 0..1 across the viewport with y down, using this frame's camera.
      * False when it's behind the camera, or no 3D frame has been drawn yet.
@@ -360,6 +381,7 @@ export default class RenderSystem {
             this.renderer.fillRect?.(0, 0, SCENE_WIDTH_PX, SCENE_HEIGHT_PX, SCENE_GAME_AREA_COLOR);
             // After the clear and the fill, which cover the bezel: everything from here stays inside the game area
             this.renderer.clipToRect?.(0, 0, SCENE_WIDTH_PX, SCENE_HEIGHT_PX);
+            if (discreteState.sceneId) this.drawSceneFloor(SCENES[discreteState.sceneId], interpolatedState.scenePosition.x);
 
             if (partyMemberTexture1) {
                 const spriteSize = SCENE_SPRITE_SIZE;

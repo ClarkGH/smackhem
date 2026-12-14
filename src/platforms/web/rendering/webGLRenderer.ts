@@ -5,7 +5,7 @@ import type { Mat4, Vec3 } from '../../../types/common';
 import { identity } from '../../../core/math/mathHelpers';
 import DrawList from './drawList';
 import { computeLightViewProj } from './shadowMath';
-import { logicalRectToScissor, type ScissorRect } from './scissorRect';
+import { intersectScissor, logicalRectToScissor, type ScissorRect } from './scissorRect';
 import {
     CLOUD_CYCLE_SECONDS, CLOUD_HIGH_OCTAVE_LAPS, CLOUD_NOISE_PERIOD, CLOUD_OCTAVE_LAPS,
 } from '../../../core/lighting/clouds';
@@ -303,6 +303,11 @@ export default class WebGLRenderer implements Renderer {
     };
 
     private clipOn = false;
+
+    // A fill's rect trimmed to the clip, rewritten per fill (M-1)
+    private readonly trimmedFill: ScissorRect = {
+        x: 0, y: 0, width: 0, height: 0,
+    };
 
     // Copied in by setShadowCaster once per frame, after beginFrame resets the strength. Strength 0 skips the depth pass.
     private readonly shadowDirection: Vec3 = { x: 0, y: 1, z: 0 };
@@ -2226,10 +2231,15 @@ ${FOG_GLSL}
         this.setScissor(null);
     }
 
-    // A clear limited to the rect: one flat color, no shader or mesh needed. Puts the clip back after, if one is on.
+    // A clear limited to the rect: one flat color, no shader or mesh needed. Trimmed to the clip if one is on, then the clip goes back.
     private fillRectNow(rect: Readonly<ScissorRect>, color: Readonly<Vec3>): void {
         const { gl } = this;
-        this.setScissor(rect);
+        let target = rect;
+        if (this.clipOn) {
+            if (!intersectScissor(rect, this.clip, this.trimmedFill)) return;
+            target = this.trimmedFill;
+        }
+        this.setScissor(target);
         gl.clearColor(color.x, color.y, color.z, 1);
         gl.clear(gl.COLOR_BUFFER_BIT);
         this.setScissor(this.clipOn ? this.clip : null);
