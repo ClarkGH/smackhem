@@ -1,5 +1,7 @@
 # Data Formats
 
+The files the game reads and writes: map chunks, player settings, and (planned) saves. Each is plain data with no logic in it, so any platform can read it. Loading never trusts a file: a bad entry is skipped or set back to its default instead of crashing the game.
+
 ## Table of Contents
 
 - [Map Data (JSON)](#map-data-json)
@@ -50,7 +52,7 @@ When the format changes again: bump `EXPECTED_SCHEMA_VERSION`, update or migrate
     },
     { 
       "type": "cube", 
-      "pos": [2, 0.5, 2], 
+      "pos": [2, 0, 2], 
       "scale": [1, 1, 1], 
       "color": [0.6, 0.6, 0.6] 
     }
@@ -132,7 +134,7 @@ When the format changes again: bump `EXPECTED_SCHEMA_VERSION`, update or migrate
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "id": "0,0",
   "meshes": [
     {
@@ -143,19 +145,19 @@ When the format changes again: bump `EXPECTED_SCHEMA_VERSION`, update or migrate
     },
     {
       "type": "cube",
-      "pos": [2, 0.5, 2],
+      "pos": [2, 0, 2],
       "scale": [1, 1, 1],
       "color": [0.6, 0.6, 0.6]
     },
     {
       "type": "pyramid",
-      "pos": [5, 0.75, 3],
+      "pos": [5, 0, 3],
       "scale": [1.5, 1.5, 1.5],
       "color": [0.5, 0.5, 0.5]
     },
     {
       "type": "sphere",
-      "pos": [7, 0.5, 7],
+      "pos": [7, 0, 7],
       "scale": [0.8, 0.8, 0.8],
       "color": [0.7, 0.7, 0.7]
     }
@@ -169,7 +171,7 @@ Template-based chunks reference reusable chunk templates:
 
 ```json
 {
-  "version": 1,
+  "version": 3,
   "id": "5,3",
   "template": "canyon_blocker_01",
   "transform": { "pos": [50, 0, 30], "rot": 0 }
@@ -180,21 +182,7 @@ Pure data. No logic. Portable forever.
 
 ### Chunk Loading Behavior
 
-**File Loading:**
-
-- Chunks are loaded asynchronously via `fetch()` requests
-- Multiple chunks load in parallel using `Promise.all` for performance
-- Loaded chunks are cached in memory to avoid re-fetching/re-parsing
-
-**Error Handling:**
-
-- Missing chunk files: System creates an empty fallback chunk (floor plane only) instead of failing
-- Invalid JSON: Logs error and creates empty fallback chunk
-- Invalid mesh types: Falls back to creating a cube mesh
-- Invalid NPC entries: Skipped with a warning (see NPC Object Fields)
-
-**Empty Chunk Fallback:**
-When a chunk file is missing or fails to load, the system automatically creates an empty chunk containing only a floor plane at the chunk's world coordinates. This ensures the game continues to function even if chunk files haven't been created yet.
+A missing or unreadable file loads as an empty chunk with only a floor. An unknown mesh type becomes a cube, and a bad NPC entry is skipped with a warning. How chunks are streamed and cached is in [Systems](systems.md#chunk-streaming).
 
 ## Settings (JSON)
 
@@ -210,13 +198,15 @@ Player settings are stored as JSON under the key `smackhem.settings`: localStora
     "reducedMotion": false,
     "menuTextScale": 1,
     "renderScale": 1,
-    "windowResolution": null
+    "windowResolution": null,
+    "battleMode": "wait"
 }
 ```
 
 **Loading never trusts the file.** `parseSettings` starts from the defaults and only takes values that pass:
 - **Volumes** are clamped to 0–1, and **sensitivities** to 0.2–2.
 - **`menuTextScale`** must be 1, 1.5 or 2, **`renderScale`** must be 0.5, 0.75 or 1, and **`windowResolution`** must be `null` or one of the presets.
+- **`battleMode`** must be `"wait"` or `"active"`.
 - **Anything** missing, mistyped or unknown keeps its default, and corrupt JSON gives the full defaults.
 - **`fullscreen`** is never saved or restored, because browsers can't enter fullscreen without a user gesture.
 
@@ -231,7 +221,7 @@ Only the seam exists (`src/services/save.ts`); the save system isn't built yet.
 interface SaveData {
     version: 1;
     slot: 'auto' | 'save_point';
-    world: { cameraPosition: Vec3; cameraYaw: number; simulationTime: number };
+    world: { cameraPosition: Vec3; cameraYaw: number; simulationTime: number; timeOfDay: number };
     flags: Record<string, boolean>; // event/quest flags, empty until that system exists
 }
 ```

@@ -307,7 +307,7 @@ flowchart TD
 
 - **Each phase has a bed** (`AMBIENT_BEDS`). On a phase change they crossfade over `DAY_PHASE_CROSSFADE_SECONDS` (6s, a little over one game hour). Mode changes fade over `AMBIENCE_FADE_SECONDS` (1.5s).
 - **Entering the world reads the state, not the last event.** The bed is `dayPhaseAt(gameState.timeOfDay)`. Time can change without an event: quitting to the main menu resets it to midnight, and loading a save will set it too. Following events would play the wrong bed until the next phase change.
-- **Stopping is "every bed but this one".** Nothing remembers which bed is playing, and a stop for a bed with no voice is ignored. A new phase (dawn) is an entry in `DayPhase` and `AMBIENT_BEDS`, plus its preload in game.ts. Nothing else in modeAudio changes.
+- **Stopping is "every bed but this one".** Nothing remembers which bed is playing, and a stop for a bed with no voice is ignored. A new phase (dawn) is an entry in `DayPhase` and `AMBIENT_BEDS`. game.ts preloads every bed in the table, so nothing else changes.
 - **The phase handler doesn't check the mode.** It relies on time standing still outside the world. If time ever moves during fights, it must check for `world_3d` first, or the next bed fades in under the battle music.
 - **The Debug time-of-day override doesn't switch the bed.** It only changes what's drawn ([rendering.md](rendering.md#daynight-lighting-cycle)), and the bed follows simulation time.
 

@@ -9,6 +9,7 @@ import {
 import { createGame, type Game } from './game';
 import type { ChunkUpdater } from './core/chunkStreamer';
 import { SETTINGS_STORAGE_KEY } from './core/settings/settings';
+import { AMBIENT_BEDS } from './core/audio/modeAudio';
 import createStubPlatform, { createChunkUpdater } from './platforms/stub/stubBootstrap';
 import type StubInput from './platforms/stub/stubInput';
 import type StubClock from './platforms/stub/stubClock';
@@ -109,6 +110,15 @@ describe('createGame on the stub platform', () => {
         const played = stub.audio.playCalls.map((call) => call.id);
         expect(played).toContain('ui_menu_select');
         expect(played).toContain('ambient_night');
+    });
+
+    it('preloads every ambient bed', async () => {
+        const loadSound = vi.spyOn(stub.audio, 'loadSound');
+
+        await boot();
+
+        const loaded = loadSound.mock.calls.map(([soundId]) => soundId);
+        expect(loaded).toEqual(expect.arrayContaining(Object.values(AMBIENT_BEDS)));
     });
 
     it('applies saved settings on boot: volumes, render scale', async () => {

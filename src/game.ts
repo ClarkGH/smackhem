@@ -70,10 +70,8 @@ export const createGame = async ({
     });
 
     // Missing audio files are not fatal, the game runs silent (see README)
-    // TODO: Consider looping through instead of explicitly naming
     const preloads = await Promise.allSettled([
-        audioSystem.preload(AMBIENT_BEDS.day, 'ambient'),
-        audioSystem.preload(AMBIENT_BEDS.night, 'ambient'),
+        ...Object.values(AMBIENT_BEDS).map((soundId) => audioSystem.preload(soundId, 'ambient')),
         audioSystem.preload(FIELD_MUSIC.soundId, 'music'),
         audioSystem.preload(BATTLE_MUSIC.soundId, 'music'),
         audioSystem.preload(GAME_OVER_MUSIC.soundId, 'music'),

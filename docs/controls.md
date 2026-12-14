@@ -1,5 +1,7 @@
 # Controls
 
+Which keys and buttons do what. Everything works on both a controller and a keyboard with mouse, and follows the usual PC and console habits, so nothing needs explaining in game.
+
 ## Table of Contents
 
 - [Principles](#principles)
@@ -69,9 +71,9 @@ Toggleable, never needed to play (Rule D-1).
 | Action | Key | Status |
 |---|---|---|
 | Debug HUD | F3 | ✅ |
-| Wireframe | Pause menu → Debug (dev server only) | ✅ |
-| Time of Day | Pause menu → Debug (dev server only) | ✅ |
-| Enter the 2D scene | Pause menu → Debug → Enter 2D Scene (dev server only); Interact leaves it | ✅ |
+| Debug screen | Pause menu → Debug (dev server only) | ✅ |
+
+The Debug screen's rows are explained where they're used: Wireframe, Shadows, Shadow Bias and Time of Day in [Rendering](rendering.md#shadows), the billboard, blob shadow and battle camera and layout rows in [Battle](battle.md#debug). **Enter 2D Scene** opens the 2D scene, and Interact leaves it.
 
 ## Open Questions
 
