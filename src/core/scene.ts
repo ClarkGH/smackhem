@@ -1,35 +1,46 @@
-import type { GameMode, GameState } from './gameState';
+import type { GameMode, GameState, SceneId } from './gameState';
 import type { PlayerIntent } from '../services/input';
 import type { TypeSafeEventBus } from './events';
 import type { Settings } from './settings/settings';
 import type { Vec3 } from '../types/common';
+import { wrapX } from './lane';
 
-// The 2D scene lives in a fixed logical space (units, not screen pixels).
+// The 2D scene lives in a fixed logical space (units, not screen pixels). Lane units match it one to one.
 // The renderer fits it to any viewport, centered and undistorted.
-export const SCENE_TILE_SIZE = 32; // logical units per tile
-const SCENE_GRID_WIDTH = 25; // 800 / 32
-const SCENE_GRID_HEIGHT = 18.75; // 600 / 32
-// Whole rows in the grid. The last one is partly off screen, but still a full row of tiles.
-const SCENE_GRID_ROWS = Math.ceil(SCENE_GRID_HEIGHT); // 19
-export const SCENE_WIDTH_PX = SCENE_GRID_WIDTH * SCENE_TILE_SIZE; // 800 logical units
-export const SCENE_HEIGHT_PX = Math.round(SCENE_GRID_HEIGHT * SCENE_TILE_SIZE); // 600 logical units
+export const SCENE_WIDTH_PX = 800;
+export const SCENE_HEIGHT_PX = 600;
 const SCENE_TRANSITION_DURATION = 1.0; // seconds
-// Logical units per second, about two tiles. The speed the old PLAYER_SPEED * dt + 1 per tick came to at 60 Hz.
-export const SCENE_SPEED = 70;
+// Units per second across the lane. Placeholder knobs from the prototype.
+export const SCENE_SPEED = 230;
+// Into depth is slower than across, as in most beat-'em-ups
+export const SCENE_DEPTH_SPEED = 0.65;
+// The widest floor sprite: the ring must be at least the game area plus this (scene spike, minimum ring length)
+export const SCENE_SPRITE_SIZE = 32;
 export const SCENE_BEZEL_COLOR: Readonly<Vec3> = { x: 0.15, y: 0.15, z: 0.15 };
 export const SCENE_GAME_AREA_COLOR: Readonly<Vec3> = { x: 0, y: 0, z: 0 };
 
-interface Scene {
-    collisionGrid: Uint8Array; // 25 x 19 = 475 bytes, tile-based (0 = walkable, 1 = solid)
+export type SceneFacing = 1 | -1; // +1 faces increasing x: a sign, because targeting and attacks will multiply by it
+
+export interface Scene {
+    id: SceneId;
+    ring: number; // every x wraps at it
+    depth: number; // z runs 0..depth
+    spawn: Readonly<{ position: Readonly<Vec3>; facing: SceneFacing }>;
 }
 
+// Hard-coded until scenes load from data. Placeholder numbers: Clark places things later.
+export const INVESTIGATION_ROOM: Readonly<Scene> = {
+    id: 'debug_home.investigation_room',
+    ring: 2400,
+    depth: 200,
+    spawn: { position: { x: 1200, y: 0, z: 100 }, facing: 1 },
+};
+
 export class Scene2DSystem {
-    public scene: Scene;
+    public readonly scene: Readonly<Scene> = INVESTIGATION_ROOM;
 
     // Parameter properties: each becomes a private field, e.g. this.settings
-    constructor(private eventBus: TypeSafeEventBus, private settings: Settings) {
-        this.scene = this.createScene();
-    }
+    constructor(private eventBus: TypeSafeEventBus, private settings: Settings) {}
 
     public update(dt: number, gameState: GameState, intent: PlayerIntent): void {
         const discreteState = gameState.discrete;
@@ -49,32 +60,21 @@ export class Scene2DSystem {
             }
         }
 
-        // Not drawn yet, acts like we're hung otherwise
-        if (discreteState.gameMode !== 'scene_2d' || discreteState.instanceIsOpen) return;
+        if (discreteState.gameMode !== 'scene_2d') return;
+        this.walk(gameState, intent, dt);
+    }
 
+    // Along the ring and into depth, then facing
+    private walk(gameState: GameState, intent: PlayerIntent, dt: number): void {
+        const position = gameState.interpolated.scenePosition;
         const { x: moveX, y: moveY } = intent.move;
+        const step = SCENE_SPEED * dt;
+        const { ring, depth } = this.scene;
 
-        if (moveX !== 0 || moveY !== 0) {
-            const moveSpeed = SCENE_SPEED * dt;
-            const newPxX = interpolatedState.sceneCharacterPositionPx.x + moveX * moveSpeed;
-            const newPxY = interpolatedState.sceneCharacterPositionPx.y - moveY * moveSpeed;
-
-            const gridX = Math.floor(newPxX / SCENE_TILE_SIZE);
-            const gridY = Math.floor(newPxY / SCENE_TILE_SIZE);
-
-            if (gridX >= 0 && gridX < SCENE_GRID_WIDTH && gridY >= 0 && gridY < SCENE_GRID_ROWS) {
-                const gridIndex = gridY * SCENE_GRID_WIDTH + gridX;
-                const isWalkable = this.scene.collisionGrid[gridIndex] === 0;
-
-                if (isWalkable) {
-                    interpolatedState.sceneCharacterPositionPx.x = newPxX;
-                    interpolatedState.sceneCharacterPositionPx.y = newPxY;
-                }
-            }
-
-            interpolatedState.sceneCharacterPositionPx.x = Math.max(0, Math.min(SCENE_WIDTH_PX - 1, interpolatedState.sceneCharacterPositionPx.x));
-            interpolatedState.sceneCharacterPositionPx.y = Math.max(0, Math.min(SCENE_HEIGHT_PX - 1, interpolatedState.sceneCharacterPositionPx.y));
-        }
+        position.x = wrapX(position.x + moveX * step, ring);
+        // Up on the stick is away from you: towards the back, where z is 0
+        position.z = Math.max(0, Math.min(depth, position.z - moveY * step * SCENE_DEPTH_SPEED));
+        if (moveX !== 0) gameState.discrete.sceneFacing = moveX > 0 ? 1 : -1;
     }
 
     // Only from the open world, so never mid-instance
@@ -96,6 +96,14 @@ export class Scene2DSystem {
         discreteState.sceneIsTransitioning = true;
         discreteState.sceneTransitionDirection = 1;
         interpolatedState.sceneTransitionProgress = 0.0;
+
+        // Every entry, or a second visit starts wherever the first one ended. Copied, so walking never moves the spawn.
+        const { position, facing } = this.scene.spawn;
+        const scenePosition = interpolatedState.scenePosition;
+        scenePosition.x = position.x;
+        scenePosition.y = position.y;
+        scenePosition.z = position.z;
+        discreteState.sceneFacing = facing;
     }
 
     public exit(gameState: GameState): void {
@@ -117,16 +125,6 @@ export class Scene2DSystem {
             discreteState.savedCameraState = null;
         }
     }
-
-    private createScene = (): Scene => {
-        const gridSize = SCENE_GRID_WIDTH * SCENE_GRID_ROWS;
-        const collisionGrid = new Uint8Array(gridSize);
-        // All tiles are walkable (0) by default
-
-        return {
-            collisionGrid,
-        };
-    };
 
     private publishModeChange(previousMode: GameMode, currentMode: GameMode): void {
         if (previousMode === currentMode) return;

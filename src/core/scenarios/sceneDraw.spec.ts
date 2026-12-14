@@ -10,8 +10,9 @@ import { createScenario, type Scenario } from '../../testing/scenario';
 import { createDebugSettings } from '../settings/debugSettings';
 import { projectPointInto } from '../math/mathHelpers';
 import {
-    SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_WIDTH_PX, SCENE_HEIGHT_PX,
+    SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_WIDTH_PX, SCENE_HEIGHT_PX, SCENE_SPRITE_SIZE,
 } from '../scene';
+import { SCENE_BACK_Y } from '../lighting/renderSystem';
 
 type Draw =
     | { kind: 'clear'; r: number; g: number; b: number; a: number }
@@ -167,6 +168,33 @@ describe('Drawing the scene - scenario (stub platform)', () => {
             x: 0, y: 0, width: SCENE_WIDTH_PX, height: SCENE_HEIGHT_PX,
         });
         expect(clip.viewProj).toEqual(fill.viewProj);
+    });
+
+    it('draws you in the middle across, wherever you are on the ring, and at BACK_Y + z down, feet first', async () => {
+        // The sprite's texture loads asynchronously
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+        scenario.enterScene();
+        const sprites: { mvp: Float32Array; viewProj: Float32Array }[] = [];
+        vi.spyOn(scenario.renderer, 'drawScreenQuad').mockImplementation((_texture, transform) => {
+            sprites.push({ mvp: transform.elements.slice(), viewProj: scenario.renderer.getViewProjection().slice() });
+        });
+        const position = scenario.gameState.interpolated.scenePosition;
+
+        // Two very different spots, so a sprite that follows x would show
+        [{ x: 300, z: 50 }, { x: 2100, z: 180 }].forEach(({ x, z }) => {
+            position.x = x;
+            position.z = z;
+            sprites.length = 0;
+            scenario.tick();
+
+            expect(sprites).toHaveLength(1);
+            const { mvp, viewProj } = sprites[0];
+            // The quad's own middle, and where the middle should be: half a sprite above the feet
+            const drawn = toNdc(mvp, 0, 0);
+            const expected = toNdc(viewProj, SCENE_WIDTH_PX / 2, SCENE_BACK_Y + z - SCENE_SPRITE_SIZE / 2);
+            expect(drawn.x).toBeCloseTo(expected.x, 6);
+            expect(drawn.y).toBeCloseTo(expected.y, 6);
+        });
     });
 
     it('never clips outside the scene', () => {

@@ -84,6 +84,8 @@ src/
 │  ├─ overheadOverlays.ts     # Places the speech bubble and interact prompt over NPCs' heads
 │  ├─ party.ts                # Party logic
 │  ├─ scene.ts                # Scene system
+│  ├─ lane.ts                 # The scene's ring: wrapX and dx, the short way round
+│  ├─ lane.spec.ts            # Wrapping, crossing the seam, never the long way
 │  ├─ world3D.ts              # World system: day clock, look, movement and collision
 │  ├─ world3D.spec.ts         # Dawn announced once, pitch clamp, stopping at a wall, camera synced in place
 │  ├─ world.ts                # World and chunking logic, hidden NPCs, duplicate NPC id warning
@@ -149,8 +151,8 @@ src/
 │  │  ├─ npc.spec.ts          # NPC collision, and its billboard's texture and placement
 │  │  ├─ pause.spec.ts        # Pause, resume and quit-to-menu
 │  │  ├─ presses.spec.ts      # Presses on a frame with no tick wait for the next one, used once
-│  │  ├─ scene.spec.ts        # 2D scene movement, the whole grid walkable
-│  │  ├─ sceneDraw.spec.ts    # 2D scene drawing: bezel, then game area in logical units, clipped to it, no fade, no world under it
+│  │  ├─ scene.spec.ts        # 2D scene movement: along the ring, into depth, facing, spawn on every entry
+│  │  ├─ sceneDraw.spec.ts    # 2D scene drawing: bezel, then game area in logical units, clipped to it, no fade, no world under it, you in the middle at your depth
 │  │  └─ timeOfDay.spec.ts    # Day clock: advances per tick, wraps, stands still when frozen
 │  └─ math/                   # Shared engine math logic
 │     ├─ aabb.ts              # Axis aligned bounding box

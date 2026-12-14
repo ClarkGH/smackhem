@@ -2,6 +2,10 @@ import type { Vec3 } from '../types/common';
 import type { BattleState } from './battle/battle';
 import type { EnemySheetId } from './combat';
 import { PLAYER_HEIGHT } from './camera';
+import type { SceneFacing } from './scene';
+
+// A union while scenes are hard-coded, so a typo is a compile error. Always <area>.<room> (scene spike, Naming).
+export type SceneId = 'debug_home.investigation_room';
 
 export interface InterpolatedState {
     cameraPosition: Vec3;
@@ -9,7 +13,9 @@ export interface InterpolatedState {
     cameraPitch: number;
     simulationTime: number;
     instanceCharacterPosition: Vec3;
-    sceneCharacterPositionPx: { x: number; y: number };
+    // The feet: x along the ring, y height (0 on the floor), z depth (0 at the back). From the spawn on every entry.
+    // Nothing blends it between ticks. If anything ever does, it must blend through dx, or a step across the seam slides round the ring.
+    scenePosition: Vec3;
     instanceTransitionProgress: number;
     sceneTransitionProgress: number;
 }
@@ -26,6 +32,8 @@ export interface DiscreteState {
     savedCameraState: { position: Vec3; yaw: number; pitch: number } | null;
     sceneIsTransitioning: boolean;
     sceneTransitionDirection: 1 | -1;
+    // A step, not blended. From the spawn on every entry
+    sceneFacing: SceneFacing;
     isPaused: boolean;
     // From the instance starting to open until it has fully closed, a fight started inside it included.
     // The world's time, movement and look stop while it's set.
@@ -56,7 +64,7 @@ export const createGameState = (initialMode: GameMode = 'world_3d'): GameState =
         cameraPitch: 0,
         simulationTime: 0,
         instanceCharacterPosition: { x: 0, y: 0, z: 0 },
-        sceneCharacterPositionPx: { x: 432, y: 336 },
+        scenePosition: { x: 0, y: 0, z: 0 },
         instanceTransitionProgress: 0,
         sceneTransitionProgress: 0,
     },
@@ -71,6 +79,7 @@ export const createGameState = (initialMode: GameMode = 'world_3d'): GameState =
         savedCameraState: null,
         sceneIsTransitioning: false,
         sceneTransitionDirection: 1,
+        sceneFacing: 1,
         isTransitioningPitch: false,
         targetPitch: 0,
         activeSpeech: null,

@@ -422,6 +422,11 @@ This is console-friendly and debuggable.
 
 The 2D scene system (more TBD). Entered from Pause → Debug → Enter 2D Scene: the menu closes and publishes `scene_2d_requested`, and `GameLoop` calls `Scene2DSystem.enter`, which only works from `world_3d`. Interact leaves it.
 
+- **The lane:** you walk along a ring (`INVESTIGATION_ROOM.ring`, 2400 units) and into depth (0 at the back, `depth` at the front). Walking off one end of the ring brings you round to the other. Into depth is slower than across (`SCENE_DEPTH_SPEED`, 0.65×).
+- **Measuring along the ring:** always through `dx` and `wrapX` ([lane.ts](../src/core/lane.ts)), never by subtracting x values, which breaks at the seam. A scene with two ends instead of a ring is planned; that will be a change there, not in every caller.
+- **Entering** puts you at the scene's spawn, facing its way, on every entry, not only the first.
+- **Facing** changes only when you move sideways.
+
 ## Menu System
 
 `MenuSystem` (`src/core/menu/menuSystem.ts`) runs the start-up menu while the game mode is `main_menu`, and the pause menu while `DiscreteState.isPaused` is set. It owns which screen is open and which item is selected. It works only from input intent, so keyboard, controller and mouse all go through the same code.

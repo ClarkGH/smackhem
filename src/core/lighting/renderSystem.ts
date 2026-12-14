@@ -15,11 +15,14 @@ import EnvironmentSystem from './environment';
 import { Vec3, Mat4 } from '../../types/common';
 import { getCameraMatrixInto, INSTANCE_CHARACTER_SIZE } from '../camera';
 import {
-    SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_HEIGHT_PX, SCENE_TILE_SIZE, SCENE_WIDTH_PX,
+    SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_HEIGHT_PX, SCENE_SPRITE_SIZE, SCENE_WIDTH_PX,
 } from '../scene';
 import {
     matrixMultiplyInto, orthographic, fitLogicalOrtho, projectPointInto,
 } from '../math/mathHelpers';
+
+// The lane's back edge on screen: a point at depth z and height y lands at BACK_Y + z - y (scene spike, The lane)
+export const SCENE_BACK_Y = 360;
 
 // The sky colors copied from the palette each frame, listed once rather than every frame (M-1)
 const SKY_COLOR_FIELDS = ['horizon', 'upper', 'zenith', 'glow', 'cloudLight', 'cloudMid', 'cloudShadow'] as const;
@@ -359,13 +362,16 @@ export default class RenderSystem {
             this.renderer.clipToRect?.(0, 0, SCENE_WIDTH_PX, SCENE_HEIGHT_PX);
 
             if (partyMemberTexture1) {
-                const spriteSize = SCENE_TILE_SIZE;
+                const spriteSize = SCENE_SPRITE_SIZE;
                 const m = this.sceneSpriteTransform.elements;
                 m[0] = spriteSize; m[1] = 0; m[2] = 0; m[3] = 0;
                 m[4] = 0; m[5] = spriteSize; m[6] = 0; m[7] = 0;
                 m[8] = 0; m[9] = 0; m[10] = 1; m[11] = 0;
-                m[12] = interpolatedState.sceneCharacterPositionPx.x;
-                m[13] = interpolatedState.sceneCharacterPositionPx.y;
+                // The camera follows you along x, so you're always in the middle: what scrolls is everything else.
+                // The quad is centered on its position, so its middle sits half a sprite above the feet.
+                const { scenePosition } = interpolatedState;
+                m[12] = SCENE_WIDTH_PX / 2;
+                m[13] = SCENE_BACK_Y + scenePosition.z - scenePosition.y - spriteSize / 2;
                 m[14] = -0.5; m[15] = 1;
 
                 matrixMultiplyInto(this.sceneOrthoProj, this.sceneSpriteTransform, this.sceneSpriteMVP);
