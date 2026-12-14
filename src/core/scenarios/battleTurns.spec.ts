@@ -33,7 +33,8 @@ describe('Battle turns - scenario (stub platform)', () => {
     it('opens on the party\'s turn, with the fight logged as started', () => {
         const { battle } = withFight();
 
-        expect(battle.phase).toEqual({ kind: 'choosing', actingId: 'party:0' });
+        expect(battle.chooser).toBe('party:0');
+        expect(battle.phase).toEqual({ kind: 'waiting' });
         expect(battle.readyQueue).toEqual(['enemy:0']);
         expect(battle.log).toEqual([{ kind: 'battle_started', encounterId: 'npc_evil_circle_1' }]);
     });
@@ -43,9 +44,11 @@ describe('Battle turns - scenario (stub platform)', () => {
         const { battle } = scenario;
 
         scenario.press({ interact: true });
-        expect(battle.phase.kind).toBe('choosing');
+        expect(battle.chooser).toBe('party:0');
+        expect(battle.phase.kind).toBe('waiting');
 
         scenario.press({ interact: true });
+        expect(battle.chooser).toBeNull();
         expect(battle.phase.kind).toBe('advancing');
         expect(kinds(battle)).toEqual(['battle_started']);
 
@@ -65,7 +68,8 @@ describe('Battle turns - scenario (stub platform)', () => {
         scenario.press({ back: true });
         // Back on the command list, so this press only opens the target list again
         scenario.press({ interact: true });
-        expect(battle.phase.kind).toBe('choosing');
+        expect(battle.chooser).toBe('party:0');
+        expect(battle.phase.kind).toBe('waiting');
 
         scenario.press({ interact: true });
         expect(battle.phase.kind).toBe('advancing');
@@ -78,7 +82,8 @@ describe('Battle turns - scenario (stub platform)', () => {
         scenario.tick(5);
 
         expect(scenario.gameState.discrete.gameMode).toBe('battle_25djrpg');
-        expect(scenario.battle.phase).toEqual({ kind: 'choosing', actingId: 'party:0' });
+        expect(scenario.battle.chooser).toBe('party:0');
+        expect(scenario.battle.phase).toEqual({ kind: 'waiting' });
     });
 
     it('lands one confirm exactly once, however long the beat is held', () => {
@@ -110,7 +115,8 @@ describe('Battle turns - scenario (stub platform)', () => {
         skip(scenario);
         skip(scenario);
         waitForTurn(scenario);
-        expect(battle.phase).toEqual({ kind: 'choosing', actingId: 'party:0' });
+        expect(battle.chooser).toBe('party:0');
+        expect(battle.phase).toEqual({ kind: 'waiting' });
     });
 
     it('skips the beat on Interact, without that press attacking again', () => {
@@ -133,7 +139,8 @@ describe('Battle turns - scenario (stub platform)', () => {
         scenario.press({ navigate: { x: 0, y: -1 } });
         scenario.tick(BEAT_TICKS * 2);
         scenario.click('Resume');
-        expect(battle.phase.kind).toBe('choosing');
+        expect(battle.chooser).toBe('party:0');
+        expect(battle.phase.kind).toBe('waiting');
 
         // Still on the target list, so one press sets off
         scenario.press({ interact: true });

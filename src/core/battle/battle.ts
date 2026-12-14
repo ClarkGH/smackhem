@@ -36,18 +36,23 @@ export type BattleCommand =
     | { kind: 'run' };
 
 /**
- * One actor's turn, in order: choosing (the party only, the menu is open), advancing (running to the target,
- * the confirmed command waiting to land), acting (the hit has landed, its beat plays), returning (running home).
- * An enemy skips choosing. Interact skips whatever is playing.
- * Between turns, waiting: nobody's gauge is full yet, so nobody is acting (ATB).
+ * What plays on the field, one actor at a time: advancing (running to the target, the command waiting to land),
+ * acting (the hit has landed, its beat plays), returning (running home). waiting: the field is empty.
+ * Choosing isn't a phase: the command menu sits beside the field (BattleState.chooser).
+ * Interact skips whatever is playing, but only while no menu is open: then it belongs to the menu.
  */
 export type BattlePhase =
     | { kind: 'waiting' }
-    | { kind: 'choosing'; actingId: CombatantId }
-    // Only attacks run anywhere: Run is resolved where it's chosen
+    // Only attacks run anywhere: Run is resolved where it's set off
     | { kind: 'advancing'; actingId: CombatantId; command: Extract<BattleCommand, { kind: 'attack' }> }
     | { kind: 'acting'; actingId: CombatantId; beatRemaining: number } // seconds of sim time
     | { kind: 'returning'; actingId: CombatantId };
+
+// A confirmed party command, waiting for the field to clear
+export interface PendingCommand {
+    actorId: CombatantId;
+    command: BattleCommand;
+}
 
 export interface BattleState {
     encounterId: EncounterId;
@@ -62,6 +67,11 @@ export interface BattleState {
     // A copy of the Debug layout at the start, so sliders moved mid-fight apply to the next fight, camera and lines alike
     layout: BattleLayout;
     phase: BattlePhase;
+    // The party member with the command menu open, or null. Active: enemies keep playing on the field meanwhile.
+    // Wait: the menu only opens on an empty field, and nothing new sets off while it's open.
+    chooser: CombatantId | null;
+    // Goes on the field before anyone in readyQueue. Checked again when it sets off: a downed target reopens the menu.
+    pending: PendingCommand | null;
     readyQueue: CombatantId[]; // who acts next, front first: pushed as each gauge fills
     log: BattleLogEntry[]; // newest last, pushed once per action (M-1)
 }

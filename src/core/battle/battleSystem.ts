@@ -11,7 +11,7 @@ import type {
     BattleCommand,
     BattleState,
     Combatant,
-    CombatantId,
+    PendingCommand,
 } from './battle';
 import type { PlayerIntent } from '../../services/input';
 import type { Vec3 } from '../../types/common';
@@ -36,7 +36,7 @@ import { facingFrom, placeCombatants, type BattleLayout } from './battleField';
 import chooseEnemyCommand from './enemyAi';
 import type { BattleView } from '../../services/battleOverlay';
 
-// How long each action's beat lasts, in sim seconds, before the next actor goes. Interact skips it.
+// How long each action's beat lasts, in sim seconds. Interact skips it.
 export const BATTLE_BEAT_SECONDS = 1;
 
 // How much of an ATB gauge fills per second of sim time: empty to full in 3 seconds. Speed stats scale it later.
@@ -51,7 +51,6 @@ export const BATTLE_STRIKE_GAP = 0.9;
 // Whether an NPC's encounterId (any string in chunk data) names a real encounter
 const isEncounterId = (id: string): id is EncounterId => Object.prototype.hasOwnProperty.call(ENCOUNTERS, id);
 
-// A command can only go at someone standing on the other side
 const isValidTarget = (actor: Combatant, target: Combatant): boolean => target.side !== actor.side && !isDefeated(target.unit);
 
 /**
@@ -62,7 +61,6 @@ const strikeSpot = (actor: Combatant, target: Combatant, out: Vec3): Vec3 => {
     const dx = actor.home.x - target.position.x;
     const dz = actor.home.z - target.position.z;
     const length = Math.sqrt(dx * dx + dz * dz) || 1;
-    // Written in place (M-1)
     out.x = target.position.x + (dx / length) * BATTLE_STRIKE_GAP;
     out.y = target.position.y;
     out.z = target.position.z + (dz / length) * BATTLE_STRIKE_GAP;
@@ -79,7 +77,6 @@ const runTowards = (position: Vec3, destination: Vec3, dt: number, skip: boolean
     const dz = destination.z - position.z;
     const remaining = Math.sqrt(dx * dx + dy * dy + dz * dz);
     const step = BATTLE_RUN_SPEED * dt;
-    // Written in place (M-1)
     if (skip || remaining <= step) {
         position.x = destination.x;
         position.y = destination.y;
@@ -218,13 +215,14 @@ export default class BattleSystem {
             center,
             facing,
             layout,
-            // Replaced by startNextTurn below, before anything reads it
             phase: { kind: 'waiting' },
+            chooser: null,
+            pending: null,
             // Everyone's full, so everyone's queued
             readyQueue: combatants.map((c) => c.id),
             log: [{ kind: 'battle_started', encounterId: event.encounterId }],
         };
-        this.startNextTurn(battle);
+        this.assign(battle);
         this.sounds.begin();
 
         // Writes shared state on purpose
@@ -234,7 +232,7 @@ export default class BattleSystem {
     }
 
     /**
-     * Every battle tick (never while paused, GameLoop checks pause first). Interact skips whatever is playing.
+     * Every battle tick (never while paused, GameLoop checks pause first).
      * A beat plays out first, so the last hit is seen before a decided fight ends, and nobody runs home after it.
      */
     public update(gameState: GameState, intent: PlayerIntent, dt: number): void {
@@ -245,47 +243,62 @@ export default class BattleSystem {
         this.sounds.update(battle);
     }
 
-    // One tick of the fight. Each return ends the tick's work early (battle.md, A turn).
+    // One tick of the fight: gauges, the menu, the field, then who's next (battle.md, A turn)
     private step(gameState: GameState, battle: BattleState, intent: PlayerIntent, dt: number): void {
+        const menuOpen = battle.chooser !== null;
+        // Wait stops the clock while the menu is open. Active never stops it.
+        if (battle.outcome === 'ongoing' && !(menuOpen && this.settings.battleMode === 'wait')) this.fillGauges(battle, dt);
+        // While the menu is open Interact is its confirm, so one press never also skips the field
+        const skip = intent.interact === true && !menuOpen;
+
         const { phase } = battle;
-
-        // Wait mode stops the clock while a command menu is open. Active never stops it.
-        const waitingOnPlayer = phase.kind === 'choosing' && this.settings.battleMode === 'wait';
-        if (battle.outcome === 'ongoing' && !waitingOnPlayer) this.fillGauges(battle, dt);
-
         if (phase.kind === 'acting') {
             // Writes shared state on purpose
-            phase.beatRemaining = intent.interact ? 0 : phase.beatRemaining - dt;
-            if (phase.beatRemaining > 0) return;
+            phase.beatRemaining = skip ? 0 : phase.beatRemaining - dt;
         }
+        const beatPlaying = phase.kind === 'acting' && phase.beatRemaining > 0;
 
-        if (battle.outcome !== 'ongoing') {
+        if (!beatPlaying && battle.outcome !== 'ongoing') {
             this.end(gameState, battle);
             return;
         }
 
-        // Between turns: the first gauge to fill takes the next one
-        if (phase.kind === 'waiting') {
-            if (battle.readyQueue.length > 0) this.startNextTurn(battle);
+        this.updateMenu(battle, intent);
+        if (!beatPlaying) this.updateField(battle, dt, skip);
+        this.assign(battle);
+    }
+
+    // The menu hands over a command only on the tick it's confirmed. It waits in pending for the field.
+    private updateMenu(battle: BattleState, intent: PlayerIntent): void {
+        if (battle.chooser === null) return;
+        const chooser = findCombatant(battle, battle.chooser);
+        // Downed while choosing: the menu closes with nothing chosen
+        if (!chooser || isDefeated(chooser.unit)) {
+            // Writes shared state on purpose
+            battle.chooser = null;
             return;
         }
+        const command = this.menu.update(battle, intent);
+        if (!command) return;
+        // Writes shared state on purpose
+        battle.pending = { actorId: chooser.id, command };
+        battle.chooser = null;
+    }
+
+    private updateField(battle: BattleState, dt: number, skip: boolean): void {
+        const { phase } = battle;
+        if (phase.kind === 'waiting') return;
 
         const actor = findCombatant(battle, phase.actingId);
         if (!actor) throw new Error(`BattleSystem: the actor ${phase.actingId} isn't in the fight`);
 
         switch (phase.kind) {
-            case 'choosing': {
-                // The menu hands over a command only on the tick it's confirmed, so one confirm sets off once
-                const command = this.menu.update(battle, intent);
-                if (command) this.setOff(battle, actor, command);
-                break;
-            }
             case 'advancing': {
-                // The command lands on arrival. The target might be gone by then (once ATB lets others act meanwhile).
+                // The command lands on arrival. A target downed on the way sends the actor home with nothing landed.
                 const target = findCombatant(battle, phase.command.targetId);
                 if (!target || !isValidTarget(actor, target)) {
                     battle.phase = { kind: 'returning', actingId: actor.id };
-                } else if (runTowards(actor.position, strikeSpot(actor, target, this.strike), dt, intent.interact === true)) {
+                } else if (runTowards(actor.position, strikeSpot(actor, target, this.strike), dt, skip)) {
                     this.resolve(battle, actor, target);
                 }
                 break;
@@ -295,7 +308,8 @@ export default class BattleSystem {
                 battle.phase = { kind: 'returning', actingId: actor.id };
                 break;
             case 'returning':
-                if (runTowards(actor.position, actor.home, dt, intent.interact === true)) this.startNextTurn(battle);
+                // Writes shared state on purpose
+                if (runTowards(actor.position, actor.home, dt, skip)) battle.phase = { kind: 'waiting' };
                 break;
             default:
                 break;
@@ -307,31 +321,61 @@ export default class BattleSystem {
         return this.screen.build(battle, this.menu, textScale);
     }
 
-    // The next standing combatant in the queue gets a turn: the party chooses, an enemy sets off at once.
-    // Nobody ready means waiting for a gauge to fill.
-    private startNextTurn(battle: BattleState): void {
-        const actor = this.nextActor(battle);
-        if (!actor) {
-            // Writes shared state on purpose
-            battle.phase = { kind: 'waiting' };
-        } else if (actor.side === 'party') {
-            // Writes shared state on purpose
-            battle.phase = { kind: 'choosing', actingId: actor.id };
-            this.menu.open();
-        } else {
-            // The enemy is already off the queue with a full gauge, and nothing queues a full gauge again,
-            // so a refused command would leave it out of the fight for good. Loud instead, like chooseEnemyCommand.
-            const command = chooseEnemyCommand(battle, actor.id);
-            if (!this.setOff(battle, actor, command)) {
-                throw new Error(`BattleSystem: ${actor.id}'s ${command.kind} command was refused`);
+    /**
+     * Who's next. A pending command takes an empty field first. Wait: one at a time from the front of the line,
+     * the menu only on an empty field. Active: the first ready party member gets the menu and the first ready
+     * enemy gets the field, both at once.
+     */
+    private assign(battle: BattleState): void {
+        if (battle.outcome !== 'ongoing') return;
+        if (battle.phase.kind === 'waiting' && battle.pending) this.setOffPending(battle, battle.pending);
+
+        if (this.settings.battleMode === 'active') {
+            if (battle.chooser === null && battle.pending === null) {
+                const member = this.takeReady(battle, 'party');
+                if (member) this.openMenu(battle, member);
             }
+            if (battle.phase.kind === 'waiting' && battle.pending === null) {
+                const enemy = this.takeReady(battle, 'enemy');
+                if (enemy) this.setOffEnemy(battle, enemy);
+            }
+            return;
+        }
+
+        if (battle.phase.kind !== 'waiting' || battle.chooser !== null || battle.pending !== null) return;
+        const actor = this.takeReady(battle, null);
+        if (actor?.side === 'party') this.openMenu(battle, actor);
+        else if (actor) this.setOffEnemy(battle, actor);
+    }
+
+    // A target downed since the confirm refuses it, and the menu reopens for another choice
+    private setOffPending(battle: BattleState, pending: PendingCommand): void {
+        // Writes shared state on purpose
+        battle.pending = null;
+        const actor = findCombatant(battle, pending.actorId);
+        if (!actor || isDefeated(actor.unit)) return;
+        if (!this.setOff(battle, actor, pending.command)) this.openMenu(battle, actor);
+    }
+
+    private openMenu(battle: BattleState, member: Combatant): void {
+        // Writes shared state on purpose
+        battle.chooser = member.id;
+        this.menu.open();
+    }
+
+    // Off the queue with a full gauge, and nothing queues a full gauge again, so a refused command
+    // would leave it out of the fight for good. Loud instead, like chooseEnemyCommand.
+    private setOffEnemy(battle: BattleState, enemy: Combatant): void {
+        const command = chooseEnemyCommand(battle, enemy.id);
+        if (!this.setOff(battle, enemy, command)) {
+            throw new Error(`BattleSystem: ${enemy.id}'s ${command.kind} command was refused`);
         }
     }
 
     /**
      * A checked command, and the actor's gauge empties. An attack sends them running, the command waiting until
      * it lands. Run is resolved here and now. An invalid command (a downed target, the actor's own side, Run where
-     * it's not allowed or by an enemy) is refused: false, and a party member keeps choosing.
+     * it's not allowed or by an enemy) is refused: false.
      */
     private setOff(battle: BattleState, actor: Combatant, command: BattleCommand): boolean {
         if (command.kind === 'run') {
@@ -357,12 +401,20 @@ export default class BattleSystem {
         battle.phase = { kind: 'acting', actingId: actor.id, beatRemaining: BATTLE_BEAT_SECONDS };
     }
 
-    // The front of the queue, skipping anyone downed since their gauge filled. Null when nobody is ready.
-    private nextActor(battle: BattleState): Combatant | null {
+    // The first ready combatant on that side (either side for null), taken off the queue. The downed are dropped on the way.
+    private takeReady(battle: BattleState, side: Combatant['side'] | null): Combatant | null {
         const { readyQueue } = battle;
-        while (readyQueue.length > 0) {
-            const actor = findCombatant(battle, readyQueue.shift() as CombatantId);
-            if (actor && !isDefeated(actor.unit)) return actor;
+        let i = 0;
+        while (i < readyQueue.length) {
+            const actor = findCombatant(battle, readyQueue[i]);
+            if (!actor || isDefeated(actor.unit)) {
+                readyQueue.splice(i, 1);
+            } else if (side === null || actor.side === side) {
+                readyQueue.splice(i, 1);
+                return actor;
+            } else {
+                i += 1;
+            }
         }
         return null;
     }

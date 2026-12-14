@@ -44,7 +44,8 @@ describe('ATB gauges - scenario (stub platform)', () => {
 
         expect(party.atb).toBe(1);
         expect(enemy.atb).toBe(1);
-        expect(battle.phase).toEqual({ kind: 'choosing', actingId: 'party:0' });
+        expect(battle.chooser).toBe('party:0');
+        expect(battle.phase).toEqual({ kind: 'waiting' });
         expect(battle.readyQueue).toEqual(['enemy:0']);
     });
 
@@ -68,7 +69,7 @@ describe('ATB gauges - scenario (stub platform)', () => {
 
         waitForTurn(scenario);
         // The party set off first, so its gauge filled first
-        expect(scenario.battle.phase).toEqual({ kind: 'choosing', actingId: 'party:0' });
+        expect(scenario.battle.chooser).toBe('party:0');
         expect(scenario.party.atb).toBe(1);
     });
 
@@ -76,7 +77,7 @@ describe('ATB gauges - scenario (stub platform)', () => {
         const scenario = withFight();
         finishFirstRound(scenario);
         let ticks = 0;
-        while (scenario.battle.phase.kind === 'waiting' && ticks < 1000) {
+        while (scenario.battle.phase.kind === 'waiting' && scenario.battle.chooser === null && ticks < 1000) {
             scenario.tick();
             ticks += 1;
         }
@@ -127,12 +128,21 @@ describe('ATB gauges - scenario (stub platform)', () => {
 describe('Active and Wait - scenario (stub platform)', () => {
     // The party's next turn comes first, while the enemy's gauge is still filling
     const choosingWithEnemyFilling = (mode: BattleMode): Scenario & { party: Combatant; enemy: Combatant; battle: BattleState } => {
-        const scenario = withFight(mode);
+        // The first round in Wait, so it plays one turn at a time; the mode switch applies at once
+        const scenario = withFight('wait');
         finishFirstRound(scenario);
         waitForTurn(scenario);
-        expect(scenario.battle.phase).toEqual({ kind: 'choosing', actingId: 'party:0' });
-        expect(scenario.enemy.atb).toBeLessThan(1);
+        scenario.settings.battleMode = mode;
+        // Half full, so every test starts the same distance from the enemy's turn
+        scenario.enemy.atb = 0.5;
+        expect(scenario.battle.chooser).toBe('party:0');
         return scenario;
+    };
+
+    // Bounded, so a stuck gauge fails loudly
+    const untilEnemySetsOff = (scenario: Scenario & { battle: BattleState }): void => {
+        for (let i = 0; i < 600 && scenario.battle.phase.kind === 'waiting'; i += 1) scenario.tick();
+        expect(scenario.battle.phase).toMatchObject({ kind: 'advancing', actingId: 'enemy:0' });
     };
 
     it('Wait: gauges stop while the command menu is open', () => {
@@ -153,16 +163,85 @@ describe('Active and Wait - scenario (stub platform)', () => {
         expect(scenario.enemy.atb).toBeGreaterThan(atb);
     });
 
-    it('Active: an enemy whose gauge fills while you choose goes straight after you', () => {
+    it('Active: an enemy whose gauge fills while you choose attacks with your menu still open', () => {
         const scenario = choosingWithEnemyFilling('active');
 
-        scenario.tick(TICKS_TO_FILL);
-        expect(scenario.battle.readyQueue).toEqual(['enemy:0']);
+        untilEnemySetsOff(scenario);
 
-        landAttack(scenario);
-        skip(scenario);
-        skip(scenario);
-        expect(scenario.battle.phase).toMatchObject({ kind: 'advancing', actingId: 'enemy:0' });
+        expect(scenario.battle.chooser).toBe('party:0');
+        expect(scenario.battleOverlay.lastView?.commands).not.toBeNull();
+    });
+
+    it('Active: a command confirmed while an enemy plays waits, then goes before the line', () => {
+        const scenario = choosingWithEnemyFilling('active');
+        untilEnemySetsOff(scenario);
+
+        confirmAttack(scenario);
+        expect(scenario.battle.pending).toEqual({ actorId: 'party:0', command: { kind: 'attack', targetId: 'enemy:0' } });
+        expect(scenario.battle.phase).toMatchObject({ actingId: 'enemy:0' });
+
+        // The enemy's run, hit, beat and run home play out, then the party sets off
+        for (let i = 0; i < 600 && scenario.battle.pending; i += 1) scenario.tick();
+        expect(scenario.battle.phase).toMatchObject({ kind: 'advancing', actingId: 'party:0' });
+    });
+
+    it('Active: Interact while the menu is open goes to the menu, not to skipping the enemy', () => {
+        const scenario = choosingWithEnemyFilling('active');
+        untilEnemySetsOff(scenario);
+        const { x, z } = scenario.enemy.position;
+
+        // Confirms Attack: the command list moves on to the target list, the enemy's run is untouched
+        scenario.press({ interact: true });
+
+        expect(scenario.battle.phase.kind).toBe('advancing');
+        expect(scenario.enemy.position).not.toEqual(scenario.enemy.home);
+        expect(Math.hypot(scenario.enemy.position.x - x, scenario.enemy.position.z - z)).toBeLessThan(1);
+    });
+
+    it('Active: a confirmed target downed before the field clears reopens the menu', () => {
+        // Three enemies, so downing one doesn't end the fight
+        const settings = createDefaultSettings();
+        const scenario = createScenario({ debugSettings: createDebugSettings(), settings });
+        scenario.addChunk({ npcs: [{ ...HOSTILE, encounterId: 'debug_crowd' }] });
+        const battle = startFight(scenario);
+        settings.battleMode = 'active';
+        // The first enemy in line takes the field beside the party's open menu
+        scenario.tick();
+        expect(battle.phase).toMatchObject({ kind: 'advancing', actingId: 'enemy:0' });
+
+        // Attack, down to the second enemy, confirm
+        scenario.press({ interact: true });
+        scenario.press({ navigate: { x: 0, y: -1 } });
+        scenario.press({ interact: true });
+        expect(battle.pending).toEqual({ actorId: 'party:0', command: { kind: 'attack', targetId: 'enemy:1' } });
+
+        setHp(battle.combatants[2].unit, 0);
+        for (let i = 0; i < 600 && battle.pending; i += 1) scenario.tick();
+
+        expect(battle.chooser).toBe('party:0');
+        expect(battle.combatants[0].atb).toBe(1);
+    });
+
+    it('Active: going down while choosing closes the menu', () => {
+        const scenario = choosingWithEnemyFilling('active');
+
+        setHp(scenario.party.unit, 0);
+        scenario.tick();
+
+        expect(scenario.battle.chooser).toBeNull();
+        expect(scenario.battle.pending).toBeNull();
+    });
+
+    it('Wait: an enemy that fills while you choose waits until your turn is over', () => {
+        const scenario = choosingWithEnemyFilling('wait');
+        // Gauges are frozen in Wait, so fill it by hand
+        scenario.enemy.atb = 1;
+        scenario.battle.readyQueue.push('enemy:0');
+
+        scenario.tick(30);
+
+        expect(scenario.battle.phase).toEqual({ kind: 'waiting' });
+        expect(scenario.battle.chooser).toBe('party:0');
     });
 });
 

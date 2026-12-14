@@ -105,7 +105,9 @@ interface BattleState {
     center: Vec3;             // where the NPC stood
     facing: number;           // the way you faced it
     layout: BattleLayout;     // a copy of the Debug layout, taken at the start
-    phase: BattlePhase;
+    phase: BattlePhase;       // what plays on the field
+    chooser: CombatantId | null;      // who has the command menu open
+    pending: PendingCommand | null;   // a confirmed command, waiting for the field to clear
     readyQueue: CombatantId[];
     log: BattleLogEntry[];
 }
@@ -117,45 +119,43 @@ interface BattleState {
 
 ## A turn
 
-`BattlePhase` is a union. Each phase carries only the fields that make sense for it:
+A fight has two places things happen: **the field**, where one actor at a time runs, hits and runs home, and **the command menu**, which sits beside it. They're tracked apart so the menu can stay open while someone else plays on the field (Active mode).
+
+`BattlePhase` is only the field. It's a union, and each phase carries only the fields that make sense for it:
 
 | Phase | What's happening | Carries |
 | --- | --- | --- |
-| `waiting` | Nobody's gauge is full. Gauges fill | nothing |
-| `choosing` | A party member's menu is open. Enemies skip this | `actingId` |
+| `waiting` | The field is empty | nothing |
 | `advancing` | Running to the target. The confirmed attack waits to land | `actingId`, `command` |
 | `acting` | The hit has landed. Its beat plays | `actingId`, `beatRemaining` |
 | `returning` | Running home | `actingId` |
 
-How a turn moves between them. A party member's invalid command leaves them in `choosing`, and an enemy's throws ([Commands](#commands)):
-
 ```mermaid
 stateDiagram-v2
-    [*] --> choosing: start, everyone full, party first
-    waiting --> choosing: party member at front of readyQueue
-    waiting --> advancing: enemy at front, AI command accepted
-    choosing --> advancing: Attack and target confirmed, atb = 0
-    choosing --> acting: Run, outcome = fled
+    [*] --> waiting: start
+    waiting --> advancing: an Attack sets off, atb = 0
+    waiting --> acting: Run, outcome = fled
     advancing --> acting: arrived, hit lands (resolve)
     advancing --> returning: target gone or invalid
     acting --> returning: beat over, fight ongoing
     acting --> [*]: beat over, fight decided, end()
-    returning --> waiting: home, nobody queued
-    returning --> choosing: home, party member next
-    returning --> advancing: home, enemy next
+    returning --> waiting: home
 ```
 
-**`update` runs once per battle tick**, in this order. Each `return` ends the frame:
+**The menu** is `chooser`: the party member with it open, or `null`. Confirming a command closes it and puts the command in `pending`. A pending command goes on the empty field ahead of anyone in `readyQueue`, and it's checked again then: if its target went down meanwhile, the menu reopens for another choice. An enemy's refused command throws ([Commands](#commands)).
+
+**`update` runs once per battle tick**, in this order:
 
 1. Fill gauges, unless the menu is open in Wait mode, or the fight is decided.
-2. If `acting`, count the beat down. Interact skips it. Still playing: stop.
-3. If the fight is decided, end it.
-4. If `waiting`, start the next turn when someone's in line.
-5. Otherwise, do this phase's job.
+2. If `acting`, count the beat down. Interact skips it, but only while no menu is open.
+3. If no beat is playing and the fight is decided, end it and stop.
+4. The menu: close it if the chooser went down, or take a confirmed command into `pending`.
+5. The field, unless a beat is playing: run there, start the run home, or arrive home.
+6. Hand out what's free: the menu and the field ([ATB](#atb-who-goes-next)).
 
 Step 2 before step 3 is why you always see the finishing blow: the outcome is decided the moment the hit lands, but the fight only ends after its beat.
 
-**The hit lands on arrival, not on confirm.** Confirming sets off the run, with no log entry and no HP change. The command lands on the `advancing` → `acting` step, exactly once, so one confirm is one resolution. **Interact skips whatever is playing:** the run there, the beat, or the run back.
+**The hit lands on arrival, not on confirm.** Confirming sets off the run, with no log entry and no HP change. The command lands on the `advancing` → `acting` step, exactly once, so one confirm is one resolution. **Interact skips whatever is playing:** the run there, the beat, or the run back. While the menu is open, Interact belongs to the menu instead, so one press never both confirms and skips.
 
 **The target is checked again on every frame of the run.** If it's gone by the time the attacker arrives, they turn around and walk home, and the turn is spent. That can't happen yet with one party member. See [Not built yet](#not-built-yet) for the decided behavior.
 
@@ -176,7 +176,13 @@ Step 2 before step 3 is why you always see the finishing blow: the outcome is de
   - **Active** keeps them filling.
 - **Pause stops everything** in both modes. GameLoop never ticks a paused battle, and pausing destroys nothing, including a half-chosen target.
 
-**Turns are one actor at a time.** In Active mode, an enemy whose gauge fills while your menu is open waits in line until your turn ends, instead of attacking you mid-menu. See [Not built yet](#not-built-yet).
+**Who gets the menu and the field:**
+
+| | Wait | Active |
+| --- | --- | --- |
+| The menu | Opens for the front of the line, only on an empty field | Opens for the first ready party member, whatever the field is doing |
+| The field | The front of the line, only while no menu is open | The first ready enemy, whenever the field is empty and nothing is pending |
+| An enemy that fills while you choose | Can't: gauges are frozen | Attacks with your menu still open |
 
 ## Commands
 
@@ -312,7 +318,6 @@ Scenario specs on the stub platform cover every path: starting, turns, the run-u
 Decided, waiting for the thing that makes them real:
 
 - **Retargeting:** when an attacker's target goes down before the hit lands, they switch to another standing enemy, as in FF6 and Chrono Trigger. A difficulty option can later make them swing at nothing instead. Build it when a second party member or damage over time arrives.
-- **Real Active:** enemies act while your menu is open. It needs the chooser pulled out of `BattlePhase` into its own field, so the menu can stay open while someone else animates.
 - **Saves:** loading must call `setHiddenNpcs`, with a test that a beaten NPC stays gone after loading.
 - **Camera and field fit:** keep the battle camera out of geometry, keep homes off walls, a field-of-view slider and a free-look battle camera behind Debug, and fighting on the spot versus a separate arena.
 - **The party in `GameState`:** combatants point at it, and HP carries between fights.

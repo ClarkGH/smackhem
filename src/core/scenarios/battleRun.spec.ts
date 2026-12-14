@@ -9,6 +9,7 @@ import {
     landAttack,
     skip,
     startFight,
+    waitForTurn,
 } from '../../testing/battleScenario';
 
 const DOWN = { navigate: { x: 0, y: -1 } } as const;
@@ -101,7 +102,7 @@ describe('Enemies that keep their damage - scenario (stub platform)', () => {
         // The boss's turn: its run, hit, beat and run home
         for (let i = 0; i < 4; i += 1) skip(scenario);
         // Back to the party, once its gauge fills
-        while (scenario.gameState.discrete.battle?.phase.kind === 'waiting') scenario.tick();
+        waitForTurn(scenario);
         chooseRun(scenario);
         skip(scenario);
     };
@@ -135,7 +136,7 @@ describe('Enemies that keep their damage - scenario (stub platform)', () => {
         skip(scenario);
         skip(scenario);
         for (let i = 0; i < 4; i += 1) skip(scenario);
-        while (scenario.gameState.discrete.battle?.phase.kind === 'waiting') scenario.tick();
+        waitForTurn(scenario);
         chooseRun(scenario);
         skip(scenario);
 

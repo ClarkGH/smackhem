@@ -72,7 +72,7 @@ export const loseFight = (scenario: Scenario): void => {
 export const waitForTurn = (scenario: Scenario): void => {
     for (let i = 0; i < 600; i += 1) {
         const { battle } = scenario.gameState.discrete;
-        if (!battle || battle.phase.kind !== 'waiting') return;
+        if (!battle || battle.phase.kind !== 'waiting' || battle.chooser !== null) return;
         scenario.tick();
     }
     throw new Error('Nobody\'s turn came in 10 seconds');
@@ -87,7 +87,7 @@ export const playRound = (scenario: Scenario): void => {
     landAttack(scenario);
     for (let i = 0; i < 20; i += 1) {
         const { battle } = scenario.gameState.discrete;
-        if (!battle || battle.phase.kind === 'choosing') return;
+        if (!battle || battle.chooser !== null) return;
         if (battle.phase.kind === 'waiting') waitForTurn(scenario);
         else skip(scenario);
     }

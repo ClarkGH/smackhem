@@ -73,21 +73,22 @@ export default class BattleScreen {
     public build(battle: BattleState, menu: BattleMenu, textScale: number): BattleView {
         if (battle !== this.shownBattle) this.begin(battle);
         const { view } = this;
-        const { phase } = battle;
-        const choosing = phase.kind === 'choosing';
+        const { phase, chooser } = battle;
+        const choosing = chooser !== null;
         const targetId = choosing ? menu.getTargetId() : null;
-        // Nobody acts while everyone waits on their gauges
-        const actingId = phase.kind === 'waiting' ? null : phase.actingId;
+        const fieldId = phase.kind === 'waiting' ? null : phase.actingId;
 
         // party and enemies were made in combatant order, so their indexes walk together
         let p = 0;
         let e = 0;
         battle.combatants.forEach((combatant) => {
+            // Acting is whoever's on the field and whoever's choosing, which in Active can be two at once
+            const isActing = combatant.id === fieldId || combatant.id === chooser;
             if (combatant.side === 'party') {
-                this.fill(view.party[p], combatant, actingId, targetId);
+                this.fill(view.party[p], combatant, isActing, targetId);
                 p += 1;
             } else {
-                this.fill(view.enemies[e], combatant, actingId, targetId);
+                this.fill(view.enemies[e], combatant, isActing, targetId);
                 e += 1;
             }
         });
@@ -129,15 +130,14 @@ export default class BattleScreen {
         });
     }
 
-    private fill(out: CombatantView, combatant: Combatant, actingId: string | null, targetId: string | null): void {
+    private fill(out: CombatantView, combatant: Combatant, isActing: boolean, targetId: string | null): void {
         const { unit } = combatant;
         const isParty = combatant.side === 'party';
-        // Written in place (M-1)
         // Enemy HP and gauges stay hidden, the classic JRPG choice (battle.md, The battle screen)
         out.hp = isParty ? unit.hp : null;
         out.maxHp = isParty ? getMaxHp(unit) : null;
         out.atb = isParty ? combatant.atb : null;
-        out.isActing = combatant.id === actingId;
+        out.isActing = isActing;
         out.isTargeted = combatant.id === targetId;
         out.isDefeated = isDefeated(unit);
     }

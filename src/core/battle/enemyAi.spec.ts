@@ -27,6 +27,8 @@ const battleWith = (): BattleState => ({
     facing: 0,
     layout: { ...DEFAULT_BATTLE_LAYOUT },
     phase: { kind: 'acting', actingId: 'enemy:0', beatRemaining: 0 },
+    chooser: null,
+    pending: null,
     readyQueue: [],
     log: [],
 });

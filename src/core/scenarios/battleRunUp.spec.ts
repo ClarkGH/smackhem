@@ -122,7 +122,8 @@ describe('Running to the target - scenario (stub platform)', () => {
         expect(scenario.enemy.position).toEqual(scenario.enemy.home);
         // Then the party's turn, once its gauge fills again (battleAtb.spec)
         waitForTurn(scenario);
-        expect(scenario.battle.phase).toEqual({ kind: 'choosing', actingId: 'party:0' });
+        expect(scenario.battle.chooser).toBe('party:0');
+        expect(scenario.battle.phase).toEqual({ kind: 'waiting' });
     });
 
     it('stands still under the pause menu, mid-run', () => {
