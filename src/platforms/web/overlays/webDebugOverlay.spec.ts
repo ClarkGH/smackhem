@@ -13,12 +13,12 @@ import { FakeElement, installFakeDom } from '../../../testing/fakeDom';
 const FRAME_60 = 1000 / 60;
 
 const menuView = (frameMs = FRAME_60): DebugView => ({
-    gameMode: 'main_menu', stats: { frameMs }, world: null, instance: null,
+    gameMode: 'main_menu', stats: { frameMs, chunksLoaded: 0 }, world: null, instance: null,
 });
 
 const worldView = (): DebugView => ({
     gameMode: 'world_3d',
-    stats: { frameMs: FRAME_60 },
+    stats: { frameMs: FRAME_60, chunksLoaded: 9 },
     world: {
         cameraPosition: { x: 1.5, y: -0.25, z: 12 },
         // A quarter turn: east
@@ -77,8 +77,16 @@ describe('formatDebugView', () => {
         expect(formatDebugView(view)).toContain('chunk  -2,3  empty');
     });
 
-    it('shows only the mode when there is no world', () => {
-        expect(formatDebugView(menuView())).toBe('mode   main_menu');
+    it('shows only the chunk count and the mode when there is no world', () => {
+        expect(formatDebugView(menuView())).toBe('loaded 0 chunks\nmode   main_menu');
+    });
+
+    it('counts the loaded chunks, one chunk without an s', () => {
+        expect(formatDebugView(worldView())).toContain('loaded 9 chunks');
+
+        const one = menuView();
+        one.stats = { ...one.stats, chunksLoaded: 1 };
+        expect(formatDebugView(one)).toContain('loaded 1 chunk\n');
     });
 
     it('adds the instance position in its own section', () => {
@@ -147,7 +155,7 @@ describe('WebDebugOverlay', () => {
         expect(body.textContent).toContain('world_3d');
 
         renderFor(menuView(20), 100);
-        expect(body.textContent).toBe('\nmode   main_menu');
+        expect(body.textContent).toBe('\nloaded 0 chunks\nmode   main_menu');
     });
 
     it('averages the frames since the last refresh into the frame rate', () => {
@@ -176,7 +184,7 @@ describe('WebDebugOverlay', () => {
 
         overlay.render(menuView());
         expect(panel.style.display).toBe('block');
-        expect(body.textContent).toBe('\nmode   main_menu');
+        expect(body.textContent).toBe('\nloaded 0 chunks\nmode   main_menu');
         expect(statsRow.textContent).toBe(' 60 fps   16.7 ms');
     });
 });

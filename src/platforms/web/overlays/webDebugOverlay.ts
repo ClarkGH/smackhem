@@ -43,7 +43,11 @@ export const fpsColor = (frames: number, totalMs: number): string => {
 
 // Everything under the frame rate line, one row per line, a blank line between sections
 export const formatDebugView = (view: Readonly<DebugView>): string => {
-    const rows = [`mode   ${view.gameMode}`];
+    const { chunksLoaded } = view.stats;
+    const rows = [
+        `loaded ${chunksLoaded} chunk${chunksLoaded === 1 ? '' : 's'}`,
+        `mode   ${view.gameMode}`,
+    ];
 
     const { world, instance } = view;
     if (world) {

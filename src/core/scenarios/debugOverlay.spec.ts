@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createScenario } from '../../testing/scenario';
 import { createDebugSettings, QUARTERS_PER_DAY } from '../settings/debugSettings';
+import { World } from '../world';
 
 describe('F3 debug overlay - scenario (stub platform)', () => {
     it('sends nothing until F3 is pressed', () => {
@@ -51,6 +52,33 @@ describe('F3 debug overlay - scenario (stub platform)', () => {
         frame(0.5);
 
         expect(debugOverlay.lastView?.stats.frameMs).toBe(500);
+    });
+
+    it('counts the chunks in the world as they load and unload', () => {
+        const {
+            debugOverlay, press, tick, addChunk, world,
+        } = createScenario();
+        press({ toggleDebugHUD: true });
+        expect(debugOverlay.lastView?.stats.chunksLoaded).toBe(0);
+
+        addChunk({}, 0, 0);
+        addChunk({}, 1, 0);
+        tick();
+        expect(debugOverlay.lastView?.stats.chunksLoaded).toBe(2);
+
+        world.removeChunk(World.getChunkID(1, 0));
+        tick();
+        expect(debugOverlay.lastView?.stats.chunksLoaded).toBe(1);
+    });
+
+    it('sends the chunk count in modes with no world section', () => {
+        const { debugOverlay, press, addChunk } = createScenario({ mode: 'main_menu' });
+        addChunk({});
+
+        press({ toggleDebugHUD: true });
+
+        expect(debugOverlay.lastView?.world).toBeNull();
+        expect(debugOverlay.lastView?.stats.chunksLoaded).toBe(1);
     });
 
     it('draws the camera that gets drawn, and the clock time of day', () => {

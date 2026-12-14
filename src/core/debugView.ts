@@ -23,7 +23,7 @@ interface InstanceSection {
 
 interface WritableView {
     gameMode: string;
-    stats: { frameMs: number };
+    stats: { frameMs: number; chunksLoaded: number };
     world: WorldSection | null;
     instance: InstanceSection | null;
 }
@@ -48,7 +48,7 @@ export default class DebugViewBuilder {
 
     private readonly view: WritableView = {
         gameMode: '',
-        stats: { frameMs: 0 },
+        stats: { frameMs: 0, chunksLoaded: 0 },
         world: null,
         instance: null,
     };
@@ -72,6 +72,7 @@ export default class DebugViewBuilder {
         const { view } = this;
         view.gameMode = discrete.gameMode;
         view.stats.frameMs = frameSeconds * 1000;
+        view.stats.chunksLoaded = world.activeChunks.size;
 
         const inInstance = discrete.gameMode === 'instance_3d';
         view.world = inInstance || discrete.gameMode === 'world_3d'

@@ -7,7 +7,8 @@ import type { Vec3 } from '../types/common';
 export interface DebugView {
     gameMode: string;
     // Every mode. The clock's frame time before the catch-up cap, so a stall shows at its real length.
-    stats: Readonly<{ frameMs: number }>;
+    // chunksLoaded counts every chunk in the world, the plain floors for chunks with no file included
+    stats: Readonly<{ frameMs: number; chunksLoaded: number }>;
     // Null in modes with no world (menus, battle)
     world: Readonly<{
         cameraPosition: Readonly<Vec3>;

@@ -73,7 +73,7 @@ Toggleable, never needed to play (Rule D-1).
 | Debug HUD | F3 (dev server only) | ✅ |
 | Debug screen | Pause menu → Debug (dev server only) | ✅ |
 
-**Debug HUD** shows the frame rate, the game mode and, while exploring, the camera's position, chunk, facing, time of day, the sun's height and which body casts shadows. In the instance it adds the circle's position. It sits under the pause menu, so an open menu covers it. It's keyboard-only for now; a Debug screen row will make it reachable on a controller.
+**Debug HUD** shows the frame rate, how many chunks are loaded, the game mode and, while exploring, the camera's position, chunk, facing, time of day, the sun's height and which body casts shadows. In the instance it adds the circle's position. It sits under the pause menu, so an open menu covers it. It's keyboard-only for now; a Debug screen row will make it reachable on a controller.
 
 The Debug screen's rows are explained where they're used: Wireframe, Shadows, Shadow Bias and Time of Day in [Rendering](rendering.md#shadows), the billboard, blob shadow and battle camera and layout rows in [Battle](battle.md#debug). **Enter 2D Scene** opens the 2D scene, and Interact leaves it.
 
