@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smackhem Debug Overlay</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0c1018;
+  --surface: #131a26;
+  --line: #2a3548;
+  --fg: #e6ecf5;
+  --muted: #93a1b8;
+  --warn: #ffcc66;
+  --bad: #ff6b5e;
+  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-num: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; padding: 24px 16px 48px; }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 20px; }
+h1 { font-size: 22px; margin: 0; }
+p { margin: 0; color: var(--muted); max-width: 80ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.controls label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.controls output { font-family: var(--font-num); color: var(--fg); min-width: 6ch; }
+.stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 20px; }
+figure { margin: 0; display: grid; gap: 8px; }
+figcaption { font-weight: 600; }
+figcaption span { font-weight: 400; color: var(--muted); }
+.stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: #000; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.world { z-index: 0; }
+
+/* Today: a canvas the size of the game's drawing buffer, stretched to the stage */
+.old-hud { z-index: 1000; pointer-events: none; }
+
+/* A stand-in for the pause menu's Debug screen */
+.menu { position: absolute; inset: 0; z-index: 900; display: none; background: rgba(0, 0, 0, 0.35); }
+.menu.open { display: block; }
+.menu .title { position: absolute; top: 8%; left: 0; right: 0; text-align: center; font-size: 20px; font-weight: 600; }
+.menu ul { list-style: none; margin: 0; padding: 0; position: absolute; top: 22%; left: 8%; right: 8%; font-size: 15px; }
+.menu li { display: flex; justify-content: space-between; padding: 3px 10px; }
+.menu li.sel { background: rgba(255, 255, 255, 0.15); }
+
+/* Proposed: DOM text in a panel */
+.new-hud { position: absolute; top: 8px; z-index: 800; margin: 0; padding: 8px 10px; background: rgba(8, 10, 16, 0.72); border-radius: 4px; color: #d7dde8; font: 12px/1.45 var(--font-num); white-space: pre; pointer-events: none; font-variant-numeric: tabular-nums; }
+.new-hud.left { left: 8px; }
+.new-hud.right { right: 8px; }
+.new-hud .warn { color: var(--warn); }
+.new-hud .bad { color: var(--bad); }
+.new-hud .dim { color: #8792a6; }
+
+.notes { display: grid; gap: 6px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.notes h2 { font-size: 16px; margin: 0 0 4px; }
+.notes li { color: var(--muted); }
+.notes b { color: var(--fg); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Debug overlay: today vs. proposed</h1>
+  <p>The same fake game state drives both. Change Render Scale to see today's HUD grow and blur with a game setting; open the menu to see what the HUD covers. Nothing here is the real renderer.</p>
+
+  <div class="controls">
+    <label>Render Scale
+      <select id="scale"><option value="0.5">0.5</option><option value="0.75">0.75</option><option value="1" selected>1</option></select>
+    </label>
+    <label>Time of day <input id="time" type="range" min="0" max="23.75" step="0.25" value="13"><output id="timeOut"></output></label>
+    <label>FPS <input id="fps" type="range" min="20" max="144" step="1" value="60"><output id="fpsOut"></output></label>
+    <label><input id="moving" type="checkbox" checked> Walking</label>
+    <label><input id="menu" type="checkbox"> Pause menu open</label>
+    <label>Proposed level (F3)
+      <select id="level"><option value="off">Off</option><option value="stats">Stats</option><option value="full" selected>Full</option></select>
+    </label>
+    <label>Mode
+      <select id="mode"><option value="world_3d" selected>world_3d</option><option value="instance_3d">instance_3d</option><option value="battle_25djrpg">battle_25djrpg</option><option value="main_menu">main_menu</option></select>
+    </label>
+    <label>Proposed at
+      <select id="corner"><option value="right" selected>top-right</option><option value="left">top-left, under menus</option></select>
+    </label>
+    <label>Proposed text refresh
+      <select id="refresh"><option value="5" selected>5 per second</option><option value="60">every frame</option></select>
+    </label>
+  </div>
+
+  <div class="stages">
+    <figure>
+      <figcaption>Today <span>· 2D canvas, red text, every frame, sized with the game buffer</span></figcaption>
+      <div class="stage" id="stageOld">
+        <canvas class="world"></canvas>
+        <div class="menu"></div>
+        <canvas class="old-hud"></canvas>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>Proposed <span>· DOM panel, gray text, warnings in color, about 5 updates a second</span></figcaption>
+      <div class="stage" id="stageNew">
+        <canvas class="world"></canvas>
+        <div class="menu"></div>
+        <pre class="new-hud right"></pre>
+      </div>
+    </figure>
+  </div>
+
+  <div class="notes">
+    <h2>What to look for</h2>
+    <ul>
+      <li><b>Render Scale 0.5:</b> today's text doubles in size and blurs. The proposed panel doesn't change.</li>
+      <li><b>Walking:</b> today's numbers shift sideways as signs flip and change too fast to read. The proposed columns stay put.</li>
+      <li><b>FPS under 50 / under 30:</b> only then does the proposed panel use color.</li>
+      <li><b>Pause menu open:</b> today's HUD sits on top of the menu rows. The proposed one goes under the menu, or moves top-right.</li>
+      <li><b>Midday sky:</b> red outlined text vs. a dark panel.</li>
+      <li><b>Level Stats:</b> just the FPS line and chunk count, small enough to leave on while playing. F3 steps Off → Stats → Full; a Debug screen row does the same on a controller.</li>
+      <li><b>Mode:</b> each section shows only where it applies. The world section in world_3d and the instance, the instance section in the instance, a battle section in fights (placeholder rows), only stats in menus.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const DEG = 180 / Math.PI;
+const MENU_ROWS = ['Wireframe  Off', 'Shadows  On', 'Shadow Bias  ×1', 'Time of Day  Live', 'Tilt Billboards  Off', 'Blob Shadows  Off', 'Battle Cam Pitch  15°', 'Battle Cam Distance  7', 'Enter 2D Scene', 'Back'];
+
+document.querySelectorAll('.menu').forEach((menu) => {
+  menu.innerHTML = '<div class="title">Debug</div><ul>' + MENU_ROWS.map((row, i) => {
+    const [label, value] = row.split('  ');
+    return `<li class="${i === 0 ? 'sel' : ''}"><span>${label}</span><span>${value ?? ''}</span></li>`;
+  }).join('') + '</ul>';
+});
+
+// A fake frame of game state, the same for both stages
+const state = { t: 0, pos: { x: 0, y: 1.6, z: 0 }, yaw: 0, pitch: 0, hours: 13, mode: 'world_3d', inInstance: false };
+
+const sunDir = (hours) => {
+  // Rises in the east at 06:00, overhead at noon, sets in the west at 18:00
+  const a = ((hours - 6) / 12) * Math.PI;
+  return { x: Math.cos(a), y: Math.sin(a), z: 0.25 };
+};
+
+const pad = (v) => ((v >= 0 ? '+' : '') + v.toFixed(2)).padStart(7);
+const cardinal = (yawDeg) => ['N', 'E', 'S', 'W'][Math.round(yawDeg / 90) % 4];
+const clock = (hours) => `${String(Math.floor(hours)).padStart(2, '0')}:${String(Math.round((hours % 1) * 60)).padStart(2, '0')}`;
+const chunkOf = (v) => Math.floor(v / 10) + 10000;
+
+// The world, drawn at the game's buffer size like the real canvas
+const drawWorld = (canvas, scale) => {
+  const r = canvas.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width * scale));
+  const h = Math.max(1, Math.round(r.height * scale));
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const day = Math.max(0, sunDir(state.hours).y);
+  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.62);
+  sky.addColorStop(0, `rgb(${20 + 110 * day}, ${30 + 160 * day}, ${60 + 190 * day})`);
+  sky.addColorStop(1, `rgb(${40 + 200 * day}, ${50 + 200 * day}, ${70 + 180 * day})`);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = `rgb(${30 + 120 * day}, ${30 + 120 * day}, ${34 + 120 * day})`;
+  ctx.fillRect(0, h * 0.62, w, h);
+  const shift = ((state.yaw * DEG * 3) % w + w) % w;
+  for (let i = 0; i < 7; i += 1) {
+    const x = ((i * w) / 6 + shift) % (w + 80) - 40;
+    const bh = h * (0.1 + (i % 3) * 0.06);
+    const g = 60 + 140 * day - i * 6;
+    ctx.fillStyle = `rgb(${g}, ${g}, ${g})`;
+    ctx.fillRect(x, h * 0.62 - bh, w * 0.07, bh);
+  }
+};
+
+// Today's HUD, as debugHUD.ts draws it: buffer = game buffer, 14px monospace, red over black
+const drawOldHud = (canvas, world, scale) => {
+  if (canvas.width !== world.width) canvas.width = world.width;
+  if (canvas.height !== world.height) canvas.height = world.height;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = '14px monospace';
+  ctx.textBaseline = 'top';
+  const v = (p) => `(${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)})`;
+  const s = sunDir(state.hours);
+  const forward = { x: Math.sin(state.yaw), y: Math.sin(state.pitch), z: -Math.cos(state.yaw) };
+  const yawDeg = ((state.yaw * DEG) % 360 + 360) % 360;
+  const tod = state.hours / 24;
+  const lines = [
+    `Camera Position: ${v(state.pos)}`,
+    `Facing Direction: ${v(forward)}`,
+    `Direction: ${['North', 'East', 'South', 'West'][Math.floor(((yawDeg + 45) % 360) / 90)]} (Yaw: ${yawDeg.toFixed(1)}°)`,
+    `Pitch: ${(state.pitch * DEG).toFixed(1)}°`,
+    `Sun Position: ${v({ x: state.pos.x + s.x * 900, y: s.y * 900, z: state.pos.z + s.z * 900 })}`,
+    `Moon Position: ${v({ x: state.pos.x - s.x * 900, y: -s.y * 900, z: state.pos.z - s.z * 900 })}`,
+    `Time of Day: ${tod.toFixed(3)} (${clock(state.hours)})`,
+    `Game Mode: ${state.mode}`,
+    `Current Chunk: ${chunkOf(state.pos.x) - 10000},${chunkOf(state.pos.z) - 10000} (json)`,
+  ];
+  lines.forEach((text, i) => {
+    ctx.strokeStyle = 'black';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.strokeText(text, 10, 10 + i * 20);
+    ctx.fillStyle = 'red';
+    ctx.fillText(text, 10, 10 + i * 20);
+  });
+};
+
+// Proposed: averages frames over the refresh window, then writes the text
+const newHud = document.querySelector('.new-hud');
+let windowFrames = 0;
+let windowMs = 0;
+let sinceText = Infinity;
+
+const drawNewHud = (frameMs, chunksLoaded) => {
+  windowFrames += 1;
+  windowMs += frameMs;
+  sinceText += frameMs;
+  const every = 1000 / Number($('refresh').value);
+  if (sinceText < every) return;
+  const fps = (windowFrames * 1000) / windowMs;
+  const avgMs = windowMs / windowFrames;
+  windowFrames = 0;
+  windowMs = 0;
+  sinceText = 0;
+
+  const level = $('level').value;
+  newHud.style.display = level === 'off' ? 'none' : '';
+  if (level === 'off') return;
+
+  // The sections DebugView would carry: null ones are skipped
+  const mode = state.mode;
+  const hasWorld = level === 'full' && (mode === 'world_3d' || mode === 'instance_3d');
+  const hasInstance = level === 'full' && mode === 'instance_3d';
+  const hasBattle = level === 'full' && mode === 'battle_25djrpg';
+
+  const fpsClass = fps < 30 ? 'bad' : fps < 50 ? 'warn' : '';
+  const rows = [
+    `<span class="${fpsClass}">${fps.toFixed(0).padStart(3)} fps  ${avgMs.toFixed(1).padStart(5)} ms</span>`,
+    `<span class="dim">chunks</span> ${String(chunksLoaded).padStart(3)} loaded`,
+  ];
+  if (level === 'full') rows.push(`<span class="dim">mode </span>  ${mode}`);
+
+  if (hasWorld) {
+    const s = sunDir(state.hours);
+    const elev = Math.asin(Math.max(-1, Math.min(1, s.y))) * DEG;
+    const yawDeg = ((state.yaw * DEG) % 360 + 360) % 360;
+    rows.push(
+      '',
+      `<span class="dim">pos  </span> ${pad(state.pos.x)} ${pad(state.pos.y)} ${pad(state.pos.z)}`,
+      `<span class="dim">chunk</span>  ${chunkOf(state.pos.x) - 10000},${chunkOf(state.pos.z) - 10000}  json`,
+      `<span class="dim">face </span>  ${cardinal(yawDeg)} ${yawDeg.toFixed(1).padStart(5)}°  <span class="dim">pitch</span> ${((state.pitch >= 0 ? '+' : '') + (state.pitch * DEG).toFixed(1)).padStart(6)}°`,
+      `<span class="dim">time </span>  ${clock(state.hours)}  ${state.hours >= 6 && state.hours < 19 ? 'day' : 'night'}`,
+      `<span class="dim">sun  </span>  ${elev >= 0 ? `${elev.toFixed(0)}° up` : `${(-elev).toFixed(0)}° below`}`,
+    );
+  }
+  if (hasInstance) {
+    rows.push('', `<span class="dim">inst </span> ${pad(state.pos.x * 0.2)} ${pad(0.5)} ${pad(state.pos.z * 0.2)}`);
+  }
+  if (hasBattle) {
+    // Placeholder rows: what a battle section might carry
+    const atb = (state.t * 0.4) % 1;
+    const bar = (v) => '█'.repeat(Math.round(v * 10)).padEnd(10, '·');
+    rows.push(
+      '',
+      `<span class="dim">turn </span>  3  <span class="dim">phase</span> choosing`,
+      `<span class="dim">atb  </span>  circle      ${bar(atb)}`,
+      `<span class="dim">     </span>  evil_circ…  ${bar((atb + 0.45) % 1)}`,
+      `<span class="dim">target</span> evil_circle_1  <span class="dim">hp</span> 12/20`,
+    );
+  }
+  newHud.innerHTML = rows.join('\n');
+};
+
+let last = performance.now();
+const frame = (now) => {
+  const real = now - last;
+  last = now;
+  const scale = Number($('scale').value);
+  state.hours = Number($('time').value);
+  state.mode = $('mode').value;
+  $('timeOut').value = clock(state.hours);
+  const targetFps = Number($('fps').value);
+  $('fpsOut').value = targetFps;
+  // The fake frame time: the FPS slider plus a little noise
+  const frameMs = 1000 / targetFps + (Math.random() - 0.5) * 1.5;
+
+  if ($('moving').checked) {
+    state.t += real / 1000;
+    state.pos.x = Math.cos(state.t * 0.6) * 14;
+    state.pos.z = Math.sin(state.t * 0.6) * 9 - 2;
+    state.yaw = state.t * 0.9;
+    state.pitch = Math.sin(state.t * 1.3) * 0.35;
+  }
+
+  const open = $('menu').checked;
+  document.querySelectorAll('.menu').forEach((m) => m.classList.toggle('open', open));
+  newHud.classList.toggle('left', $('corner').value === 'left');
+  newHud.classList.toggle('right', $('corner').value === 'right');
+
+  ['stageOld', 'stageNew'].forEach((id) => drawWorld($(id).querySelector('.world'), scale));
+  const oldWorld = $('stageOld').querySelector('.world');
+  drawOldHud($('stageOld').querySelector('.old-hud'), oldWorld, scale);
+  drawNewHud(frameMs, 49);
+  requestAnimationFrame(frame);
+};
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
