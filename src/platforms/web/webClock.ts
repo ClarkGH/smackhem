@@ -1,6 +1,7 @@
 import type { Clock } from '../../services/clock';
 
 export default class WebClock implements Clock {
+    // Milliseconds, as performance.now() gives them. Everything handed out is in seconds.
     private currentTime: number = 0;
 
     private lastTime: number = 0;
@@ -13,7 +14,7 @@ export default class WebClock implements Clock {
     }
 
     public getTime(): number {
-        return this.currentTime;
+        return this.currentTime / 1000;
     }
 
     public getDeltaTime(): number {

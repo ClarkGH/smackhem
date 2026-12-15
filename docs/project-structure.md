@@ -188,6 +188,7 @@ src/
 │  ├─ web/
 │  │  ├─ webBootstrap.ts      # Bootstraps the webGL game engine
 │  │  ├─ webClock.ts          # Web platform clock implementation
+│  │  ├─ webClock.spec.ts     # Time and delta both in seconds, still between updates
 │  │  ├─ webChunkSource.ts    # Web ChunkSource: chunk JSON files over fetch
 │  │  ├─ webChunkSource.spec.ts # File names from coordinates, missing files, Vite's HTML fallback, offline
 │  │  ├─ webDisplay.ts        # Canvas fills its container, render scale, fullscreen on the container
