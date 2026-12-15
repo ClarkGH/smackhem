@@ -420,7 +420,7 @@ This is console-friendly and debuggable.
 
 ## Scene System
 
-The 2D scene system (more TBD). Entered from Pause → Debug → Enter 2D Scene: the menu closes and publishes `scene_2d_requested`, and `GameLoop` calls `Scene2DSystem.enter`, which only works from `world_3d`. Interact leaves it.
+The 2D scene system (more TBD). Entered from Pause → Debug → Enter 2D Scene: the menu closes and publishes `scene_2d_requested`, and `GameLoop` calls `Scene2DSystem.enter`, which only works from `world_3d`. Back leaves it, until the door does.
 
 - **The lane:** you walk along a ring (`INVESTIGATION_ROOM.ring`, 2400 units) and into depth (0 at the back, `depth` at the front). Walking off one end of the ring brings you round to the other. Into depth is slower than across (`SCENE_DEPTH_SPEED`, 0.65×).
 - **Measuring along the ring:** always through `dx` and `wrapX` ([lane.ts](../src/core/lane.ts)), never by subtracting x values, which breaks at the seam. A scene with two ends instead of a ring is planned; that will be a change there, not in every caller.

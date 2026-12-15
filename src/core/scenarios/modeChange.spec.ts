@@ -29,7 +29,7 @@ describe('game_mode_changed - scenario (stub platform)', () => {
         enterScene();
         expect(gameState.discrete.gameMode).toBe('scene_2d');
 
-        press({ interact: true });
+        press({ back: true });
         expect(gameState.discrete.gameMode).toBe('world_3d');
 
         expect(modeChanges).toEqual([

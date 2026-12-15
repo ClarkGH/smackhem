@@ -450,7 +450,7 @@ describe('Drawing the scene - scenario (stub platform)', () => {
             faceTheKey();
             expect(scenario.prompt.lastView).not.toBeNull();
 
-            scenario.press({ interact: true });
+            scenario.press({ back: true });
             scenario.tick();
 
             expect(scenario.gameState.discrete.gameMode).toBe('world_3d');

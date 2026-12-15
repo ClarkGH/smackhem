@@ -179,8 +179,8 @@ export class Scene2DSystem {
         const discreteState = gameState.discrete;
         const interpolatedState = gameState.interpolated;
 
-        // Entry is the Debug menu's (scene_2d_requested), interact only leaves
-        if (intent.interact) this.exit(gameState);
+        // Back leaves until the door does (1.7). Interact is for whatever the prompt is over (1.6)
+        if (intent.back) this.exit(gameState);
 
         if (discreteState.gameMode === 'scene_2d' && discreteState.sceneIsTransitioning) {
             // Reduced motion: the whole transition in one tick

@@ -134,7 +134,7 @@ describe('2D scene entry - scenario (stub platform)', () => {
         input.setIntent({ move: { x: -1, y: 1 } });
         tick(30);
         input.setIntent({ move: { x: 0, y: 0 } });
-        scenario.press({ interact: true });
+        scenario.press({ back: true });
         expect(gameState.discrete.gameMode).toBe('world_3d');
 
         scenario.enterScene();
@@ -150,8 +150,62 @@ describe('2D scene entry - scenario (stub platform)', () => {
         scenario.enterScene();
         expect(scenario.gameState.discrete.sceneId).toBe(INVESTIGATION_ROOM.id);
 
-        scenario.press({ interact: true });
+        scenario.press({ back: true });
         expect(scenario.gameState.discrete.sceneId).toBeNull();
+    });
+
+    it('leaves on Back', () => {
+        const scenario = createScenario({ debugSettings: createDebugSettings() });
+        scenario.enterScene();
+        expect(scenario.gameState.discrete.gameMode).toBe('scene_2d');
+
+        scenario.press({ back: true });
+
+        expect(scenario.gameState.discrete.gameMode).toBe('world_3d');
+    });
+
+    it('stays on Interact, with or without something to interact with', () => {
+        const scenario = createScenario({ debugSettings: createDebugSettings() });
+        const { discrete, interpolated } = scenario.gameState;
+        scenario.enterScene();
+        expect(discrete.interactTarget).toBeNull();
+
+        scenario.press({ interact: true });
+        expect(discrete.gameMode).toBe('scene_2d');
+
+        const key = INVESTIGATION_ROOM.interactables.find((item) => item.id === 'debug_home.key')!.box;
+        interpolated.scenePosition.x = key.center.x - key.half.x - SCENE_PLAYER_HALF.x;
+        interpolated.scenePosition.z = key.center.z;
+        scenario.tick();
+        expect(discrete.interactTarget).toBe('debug_home.key');
+
+        scenario.press({ interact: true });
+        expect(discrete.gameMode).toBe('scene_2d');
+    });
+
+    // On the web, Escape sends both
+    it('pauses instead of leaving when one press is both menu and Back', () => {
+        const scenario = createScenario({ debugSettings: createDebugSettings() });
+        scenario.enterScene();
+
+        scenario.press({ menu: true, back: true });
+
+        expect(scenario.gameState.discrete.isPaused).toBe(true);
+        expect(scenario.gameState.discrete.gameMode).toBe('scene_2d');
+    });
+
+    it('is still in the scene after backing out of the pause menu', () => {
+        const scenario = createScenario({ debugSettings: createDebugSettings() });
+        scenario.enterScene();
+        scenario.press({ menu: true });
+        expect(scenario.gameState.discrete.isPaused).toBe(true);
+
+        scenario.press({ back: true });
+        // A few more, so a Back left over from the menu would show
+        scenario.tick(5);
+
+        expect(scenario.gameState.discrete.isPaused).toBe(false);
+        expect(scenario.gameState.discrete.gameMode).toBe('scene_2d');
     });
 
     it('copies the spawn in, so walking never moves the spawn itself', () => {
@@ -488,6 +542,22 @@ describe('Targeting - scenario (stub platform)', () => {
         scenario.tick();
 
         expect(scenario.gameState.discrete.interactTarget).toBeNull();
+    });
+
+    // Facing is only left or right, so a door on the back wall has to work from straight in front of it
+    it('targets the door from straight in front of it, facing either way', () => {
+        const door = INVESTIGATION_ROOM.interactables.find((item) => item.id === 'debug_home.locked_door')!.box;
+        const { discrete, interpolated } = scenario.gameState;
+        interpolated.scenePosition.x = door.center.x;
+        interpolated.scenePosition.z = door.center.z + door.half.z + SCENE_PLAYER_HALF.z;
+
+        discrete.sceneFacing = 1;
+        scenario.tick();
+        expect(discrete.interactTarget).toBe('debug_home.locked_door');
+
+        discrete.sceneFacing = -1;
+        scenario.tick();
+        expect(discrete.interactTarget).toBe('debug_home.locked_door');
     });
 
     it('stops targeting the key once you have it', () => {

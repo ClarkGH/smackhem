@@ -75,7 +75,7 @@ Toggleable, never needed to play (Rule D-1).
 
 **Debug HUD:** F3 steps it Off → Stats → Full → Off. Stats shows the frame rate and how many chunks are loaded, small enough to leave on while playing. Full adds the game mode and, while exploring, the camera's position, chunk, facing, time of day, the sun's height and which body casts shadows. In the instance it adds the circle's position. It sits under the pause menu, so an open menu covers it. The Debug screen's **HUD** row does the same on a controller, and **HUD Side** moves it to the top-right when the left is in the way.
 
-The Debug screen's rows are explained where they're used: Wireframe, Shadows, Shadow Bias and Time of Day in [Rendering](rendering.md#shadows), the billboard, blob shadow and battle camera and layout rows in [Battle](battle.md#debug). **Enter 2D Scene** opens the 2D scene, and Interact leaves it.
+The Debug screen's rows are explained where they're used: Wireframe, Shadows, Shadow Bias and Time of Day in [Rendering](rendering.md#shadows), the billboard, blob shadow and battle camera and layout rows in [Battle](battle.md#debug). **Enter 2D Scene** opens the 2D scene, and Back (Backspace or B) leaves it. Escape pauses there instead.
 
 **Not built yet.** Each gets a spike first, to weigh its trade-offs:
 
@@ -91,7 +91,7 @@ The Debug screen's rows are explained where they're used: Wireframe, Shadows, Sh
 
 - **The mode toggles are temporary.** Eventually world events will start instances and 2D scenes, not buttons:
   - Space/Y (instance) will be freed. Until then Space is fine: it usually means jump, but the game has none.
-  - The 2D scene is only reachable from the Debug menu for now. Interact inside it still leaves it.
+  - The 2D scene is only reachable from the Debug menu for now. Back leaves it until its door is built.
 - **The `pause` intent's name.** It drives the instance toggle, not a pause. Renaming it (e.g. `toggleInstance`) would free "pause" for the real pause menu.
 - **Key remapping (TBD).** Rebinding keys in Settings is planned. Still to settle:
   - **What a binding stores:** the physical key, not the character it types, so a binding survives a change of keyboard layout. The web already matches movement and Interact this way. Prompts still need to show the character printed on the key. Browsers only offer that in some cases, and a desktop build will need its own way. The stored form has to be one that both the web and desktop builds can read.
