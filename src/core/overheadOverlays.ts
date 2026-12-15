@@ -3,6 +3,7 @@ import type { World } from './world';
 import type RenderSystem from './lighting/renderSystem';
 import { SCENE_PROMPT_OFFSET, sceneBoxTop } from './lighting/renderSystem';
 import { SCENES } from './scene';
+import type { Settings } from './settings/settings';
 import type { Vec3 } from '../types/common';
 import type { SpeechOverlay, SpeechView } from '../services/speechOverlay';
 import type { PromptOverlay, PromptView } from '../services/promptOverlay';
@@ -40,13 +41,13 @@ class ShownOverlay<V> {
 export default class OverheadOverlays {
     // Filled in place every frame they show (M-1)
     private readonly speechView: SpeechView = {
-        text: '', x: 0, y: 0, choice: null,
+        text: '', x: 0, y: 0, choice: null, textScale: 1,
     };
 
     // The view's own copy, so the overlay never holds GameState's object
     private readonly choiceView: { options: readonly string[]; selected: number } = { options: [], selected: 0 };
 
-    private readonly promptView: PromptView = { x: 0, y: 0 };
+    private readonly promptView: PromptView = { x: 0, y: 0, textScale: 1 };
 
     private readonly head: Vec3 = { x: 0, y: 0, z: 0 };
 
@@ -59,6 +60,7 @@ export default class OverheadOverlays {
     constructor(
         private readonly world: World,
         private readonly renderSystem: RenderSystem,
+        private readonly settings: Settings,
         speech?: SpeechOverlay,
         prompt?: PromptOverlay,
     ) {
@@ -73,6 +75,7 @@ export default class OverheadOverlays {
         let speechVisible = false;
         if (activeSpeech) {
             this.speechView.text = activeSpeech.line;
+            this.speechView.textScale = this.settings.menuTextScale;
             const { choice } = activeSpeech;
             if (choice) {
                 this.choiceView.options = choice.options;
@@ -83,6 +86,7 @@ export default class OverheadOverlays {
         }
         this.speech.update(speechVisible ? this.speechView : null);
 
+        this.promptView.textScale = this.settings.menuTextScale;
         const promptVisible = interactTarget !== null
             && this.projectOverHead(gameState, interactTarget, this.promptView, false);
         this.prompt.update(promptVisible ? this.promptView : null);

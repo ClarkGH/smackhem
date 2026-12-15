@@ -47,7 +47,7 @@ export interface DiscreteState {
     targetPitch: number;
     // The line on screen, null when nobody is talking. speakerId is an NPC id or a scene item id, like interactTarget.
     // choice is null for a plain line, which closes on Interact or Back.
-    // A choice closes when an option is picked, and Back picks No (see GameLoop).
+    // A choice closes when an option is picked, and Back picks No (see ConversationSystem).
     activeSpeech: { speakerId: string; line: string; choice: { options: readonly string[]; selected: number } | null } | null;
     battle: BattleState | null;
     defeatedNpcIds: string[];

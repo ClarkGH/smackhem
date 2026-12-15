@@ -5,6 +5,9 @@ import { UI_FONT_FAMILY } from '../uiText';
 // The Interact button on each device, see docs/controls.md
 const INTERACT_LABEL: Record<InputDevice, string> = { keyboard: 'E', gamepad: 'Ⓐ' };
 
+// The text size at 1x, scaled by the view's textScale
+const BASE_FONT_PX = 14;
+
 /**
  * Web interact prompt: a small key hint over whatever Interact would reach.
  * A rough placeholder like the speech bubble. The label follows the last device the player touched.
@@ -26,7 +29,7 @@ export default class WebPromptOverlay implements PromptOverlay {
             color: '#fff',
             border: '1px solid #fff',
             borderRadius: '6px',
-            font: `14px ${UI_FONT_FAMILY}`,
+            font: `${BASE_FONT_PX}px ${UI_FONT_FAMILY}`,
             pointerEvents: 'none',
             transform: 'translate(-50%, -100%)',
         });
@@ -41,6 +44,8 @@ export default class WebPromptOverlay implements PromptOverlay {
         }
         const label = INTERACT_LABEL[this.getDevice()];
         if (this.hint.textContent !== label) this.hint.textContent = label;
+        const fontSize = `${BASE_FONT_PX * view.textScale}px`;
+        if (this.hint.style.fontSize !== fontSize) this.hint.style.fontSize = fontSize;
         this.hint.style.left = `${view.x * 100}%`;
         this.hint.style.top = `${view.y * 100}%`;
         this.hint.style.display = 'block';

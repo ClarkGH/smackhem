@@ -71,6 +71,8 @@ src/
 │  ├─ chunkStreamer.spec.ts   # Chunk streaming when loads finish out of order
 │  ├─ collision.ts            # Collision logic
 │  ├─ collision.spec.ts       # Player box, hitsAnyAABB, wall slides, corners and ties, two walls, flush is stuck, scratch reuse
+│  ├─ conversation.ts         # What a press does while someone is talking: close the line, move and pick a choice
+│  ├─ conversation.spec.ts    # Closing, picking, Back as the refusal, wrapping, with three options
 │  ├─ combat.ts               # Combat rules: HP, attacks, battle outcome (pure)
 │  ├─ combat.spec.ts          # Sheets, HP clamping, damage and battle outcomes
 │  ├─ combatSheets.ts         # Player and enemy sheets and attacks, fixed templates
@@ -223,6 +225,7 @@ src/
 │  │  │  ├─ webErrorScreen.ts # Covers the game with a message once it has stopped for good
 │  │  │  ├─ webErrorScreen.spec.ts # The message, odd errors, above the menu, the cursor given back (fake DOM)
 │  │  │  ├─ webPromptOverlay.ts # Interact key hint over the target, label follows the last device
+│  │  │  ├─ webPromptOverlay.spec.ts # Text size, label per device, hiding
 │  │  │  ├─ webSpeechOverlay.ts # Speech bubble, a placed div over the canvas, with choice rows
 │  │  │  └─ webSpeechOverlay.spec.ts # Choice rows: the selected mark, reused rows, hiding
 │  │  └─ audio/

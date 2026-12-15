@@ -5,6 +5,9 @@ import { UI_FONT_FAMILY, createMarkedRow, setMarkedRow } from '../uiText';
 // Marks the selected option by shape as well as weight, so it never relies on looks alone
 const SELECTED_MARK = '▶';
 
+// The text size at 1x, scaled by the view's textScale
+const BASE_FONT_PX = 16;
+
 /**
  * Web speech bubble: one absolutely placed div over the canvas, inside the same container.
  * A rough placeholder, the design comes later. It never takes mouse events.
@@ -36,13 +39,15 @@ export default class WebSpeechOverlay implements SpeechOverlay {
             display: 'none',
             // Without it, the browser squeezes the bubble into whatever room is left of the right edge
             width: 'max-content',
-            maxWidth: '260px',
+            // In em, so the bubble grows with its text. Border-box, so padding can't push it past the screen
+            maxWidth: 'min(18em, 100%)',
+            boxSizing: 'border-box',
             padding: '8px 12px',
             background: '#fff',
             color: '#000',
             border: '2px solid #000',
             borderRadius: '12px',
-            font: `16px ${UI_FONT_FAMILY}`,
+            font: `${BASE_FONT_PX}px ${UI_FONT_FAMILY}`,
             pointerEvents: 'none',
             // Centered over the anchor, sitting on top of it
             transform: 'translate(-50%, -100%)',
@@ -71,6 +76,8 @@ export default class WebSpeechOverlay implements SpeechOverlay {
         }
         if (this.text.textContent !== view.text) this.text.textContent = view.text;
         this.renderChoice(view.choice);
+        const fontSize = `${BASE_FONT_PX * view.textScale}px`;
+        if (this.bubble.style.fontSize !== fontSize) this.bubble.style.fontSize = fontSize;
         // Shown before it's measured: a hidden element has no size
         this.bubble.style.display = 'block';
         this.place(view.x, view.y);

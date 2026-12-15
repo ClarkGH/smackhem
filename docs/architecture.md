@@ -115,7 +115,7 @@ God objects add layers of complexity that grow harder and harder to decouple as 
 
 ### Game Loop (Fixed Step)
 
-Console-safe, deterministic. Acts as an "orchestrator". There is currently some logic in the GameLoop that can be removed, we will wait for more patterns to emerge before doing so, as we need to add features, or we'll live in refactor hell forever.
+Console-safe, deterministic. Acts as an "orchestrator". Each game mode has its own system, and the loop picks one per tick. What's left in the loop gets moved out when a feature needs it.
 
 Conceptual example:
 ```typescript

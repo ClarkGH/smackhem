@@ -39,6 +39,7 @@ import type { LookDelta, ModeTable } from './modeSystem';
 import World3DSystem from './world3D';
 import RenderSystem from './lighting/renderSystem';
 import InteractionSystem from './interaction';
+import ConversationSystem from './conversation';
 import OverheadOverlays from './overheadOverlays';
 import BattleSystem from './battle/battleSystem';
 import DebugViewBuilder from './debugView';
@@ -103,6 +104,8 @@ export class GameLoop {
     private environmentSystem: EnvironmentSystem;
 
     private interactionSystem: InteractionSystem;
+
+    private conversationSystem: ConversationSystem;
 
     private battleSystem: BattleSystem;
 
@@ -221,6 +224,7 @@ export class GameLoop {
         this.camera = createCamera();
         this.collisionContext = createCollisionContext();
         this.environmentSystem = new EnvironmentSystem();
+        this.conversationSystem = new ConversationSystem(this.eventBus);
         this.battleSystem = new BattleSystem(this.eventBus, this.world, this.settings, this.debugOrDefaults.battleLayout);
         // One for both modes, so an NPC touched in one isn't newly touched in the other
         this.interactionSystem = new InteractionSystem(this.world, (npcId) => this.battleSystem.touched(npcId));
@@ -262,7 +266,13 @@ export class GameLoop {
             this.wallDebugMesh,
             this.settings,
         );
-        this.overheadOverlays = new OverheadOverlays(this.world, this.renderSystem, speechOverlay, promptOverlay);
+        this.overheadOverlays = new OverheadOverlays(
+            this.world,
+            this.renderSystem,
+            this.settings,
+            speechOverlay,
+            promptOverlay,
+        );
 
         this.eventBus.subscribe('quit_to_main_menu_requested', () => this.quitToMainMenu());
         this.eventBus.subscribe('scene_2d_requested', (event) => this.scene2DSystem.enter(this.gameState, event.sceneId));
@@ -322,51 +332,12 @@ export class GameLoop {
         // A conversation is modal: the world waits (no time, moving or looking) until it closes.
         // Returning here also means the closing press can't open a new one.
         if (discreteState.activeSpeech) {
-            this.updateSpeech(intent);
+            this.conversationSystem.update(this.gameState, intent);
             return;
         }
 
         // One mode per tick, so a press that changes mode can't also act in the new one
         system.update(dt, this.gameState, intent, look);
-    }
-
-    /**
-     * A plain line closes on Interact or Back.
-     * A choice moves with up/down and closes once an option is picked: Interact picks the selected one,
-     * Back picks the last (the refusal) whatever is selected. Either way, one press is one pick.
-     */
-    private updateSpeech(intent: PlayerIntent): void {
-        const discreteState = this.gameState.discrete;
-        const speech = discreteState.activeSpeech;
-        if (!speech) return;
-
-        const { choice } = speech;
-        if (!choice) {
-            if (intent.interact || intent.back) discreteState.activeSpeech = null;
-            return;
-        }
-
-        // Back wins over Interact on the same tick, as in the menus
-        let picked = -1;
-        if (intent.back) {
-            picked = choice.options.length - 1;
-        } else if (intent.interact) {
-            picked = choice.selected;
-        }
-        if (picked >= 0) {
-            discreteState.activeSpeech = null;
-            // Listeners decide what an answer means, e.g. BattleSystem.answer starts a hostile NPC's fight
-            this.eventBus.publish({ type: 'choice_made', speakerId: speech.speakerId, optionIndex: picked });
-            return;
-        }
-
-        if (intent.navigate && intent.navigate.y !== 0) {
-            // +1 is up, towards the start of the list. Wraps like the menus.
-            const count = choice.options.length;
-            const step = intent.navigate.y > 0 ? -1 : 1;
-            // Writes shared state on purpose
-            choice.selected = (choice.selected + step + count) % count;
-        }
     }
 
     public update(deltaTime: number): void {

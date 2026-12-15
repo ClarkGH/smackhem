@@ -26,7 +26,7 @@ export type GameEvent =
         sceneId: SceneId;
     }
     | {
-        // Published by GameLoop on the tick the time of day crosses into another phase. Only world_3d moves time.
+        // Published by World3DSystem on the tick the time of day crosses into another phase. Only world_3d moves time.
         type: 'day_phase_changed';
         phase: DayPhase;
     }

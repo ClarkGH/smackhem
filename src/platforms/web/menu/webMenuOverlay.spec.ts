@@ -109,6 +109,110 @@ describe('WebMenuOverlay', () => {
         expect(drawn().find((d) => d.text === '>')!.x).toBeLessThan(xOf('Back')!);
     });
 
+    // Render scale shrinks the drawing buffer, and the browser stretches it back over the same 800x600 on screen
+    describe('render scale', () => {
+        const longView: MenuView = {
+            title: 'Settings',
+            items: Array.from({ length: 30 }, (_, i) => item(`Item ${i}`)),
+            selected: 0,
+            textScale: 2,
+        };
+
+        const renderAt = (scale: number): void => {
+            canvas.width = 800 * scale;
+            canvas.height = 600 * scale;
+            overlay.render(longView);
+        };
+
+        it.each([0.5, 0.75, 1])('keeps the text the same size on screen at %s', (scale) => {
+            renderAt(scale);
+
+            expect(parseFloat(overlayCanvas.ctx.font) / scale).toBe(48);
+        });
+
+        it('fits as many rows at half scale as at full', () => {
+            const rowCount = (): number => drawn().filter((d) => d.text.startsWith('Item')).length;
+            renderAt(1);
+            const full = rowCount();
+
+            renderAt(0.5);
+
+            expect(full).toBeGreaterThan(1);
+            expect(rowCount()).toBe(full);
+        });
+
+        it('draws at the normal size while the overlay has no size on screen', () => {
+            overlayCanvas.rect.width = 0;
+
+            renderAt(1);
+
+            expect(parseFloat(overlayCanvas.ctx.font)).toBe(48);
+        });
+    });
+
+    describe('a title too long for the screen', () => {
+        // Buffer and on-screen size together: a narrower screen, not a lower render scale
+        const narrowTo = (width: number): void => {
+            canvas.width = width;
+            overlayCanvas.rect.width = width;
+        };
+
+        const quitView: MenuView = {
+            title: 'Quit to main menu? Progress will be lost.',
+            items: [item('No'), item('Yes, quit')],
+            selected: 0,
+            textScale: 2,
+        };
+        const yOf = (text: string): number => drawn().find((d) => d.text === text)!.y;
+
+        // Everything drawn above the first row
+        const titleLines = (): DrawnText[] => drawn().filter((d) => d.y < yOf('No'));
+
+        it('wraps between words, inside the same margin on both sides', () => {
+            narrowTo(300);
+            overlay.render(quitView);
+            const lines = titleLines();
+
+            expect(lines.length).toBeGreaterThan(1);
+            expect(lines.map((d) => d.text).join(' ')).toBe(quitView.title);
+            lines.forEach((d) => expect(d.x + d.text.length * CHAR_WIDTH).toBeLessThanOrEqual(270));
+        });
+
+        it('moves the rows down by the extra lines, and their hit areas with them', () => {
+            overlay.render(quitView);
+            const oneLineY = yOf('No');
+            expect(titleLines()).toHaveLength(1);
+
+            narrowTo(300);
+            overlay.render(quitView);
+            expect(yOf('No')).toBeGreaterThan(oneLineY);
+
+            overlayCanvas.dispatch('click', charPosition('Yes, quit', 'Y'));
+            expect(input.pointer).toHaveBeenCalledWith({ index: 1, clicked: true, step: undefined });
+        });
+
+        it('keeps a single word wider than the screen whole', () => {
+            narrowTo(50);
+            overlay.render({ ...quitView, title: 'Smackhem' });
+
+            expect(titleLines().map((d) => d.text)).toEqual(['Smackhem']);
+        });
+
+        it('leaves fewer rows on screen, so a scrolling list never runs off the bottom', () => {
+            // Three title lines: the spare line at the bottom would hide a miscount with two
+            narrowTo(200);
+            overlay.render({
+                ...quitView,
+                items: Array.from({ length: 30 }, (_, i) => item(`Item ${i}`)),
+                selected: 29,
+            });
+
+            const lineHeight = Math.round(48 * 1.6);
+            expect(selectedLabel()).toBe('Item 29');
+            expect(yOf('Item 29') + lineHeight).toBeLessThanOrEqual(canvas.height);
+        });
+    });
+
     describe('mouse', () => {
         beforeEach(() => {
             overlay.render(settingsView);

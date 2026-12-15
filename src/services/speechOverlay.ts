@@ -9,6 +9,7 @@ export interface SpeechView {
     y: number;
     // Null for a plain line. Selected indexes options.
     choice: { options: readonly string[]; selected: number } | null;
+    textScale: number; // the menu text size setting, like MenuView
 }
 
 /**

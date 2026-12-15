@@ -200,6 +200,24 @@ describe('NPC speech - scenario (stub platform)', () => {
         expect(speech.lastView?.text).toBe(LINE);
     });
 
+    it('follows the menu text size, also when it changes in the middle of a conversation', () => {
+        const {
+            settings, speech, overlay, press, click,
+        } = withNpcs([AHEAD]);
+        press({ interact: true });
+        expect(speech.lastView?.textScale).toBe(1);
+
+        press({ menu: true });
+        click('Settings');
+        click('Accessibility');
+        const index = overlay.lastView?.items.findIndex((item) => item.label === 'Menu Text Size') ?? -1;
+        press({ menuPointer: { index, clicked: false, step: 1 } });
+        expect(settings.menuTextScale).toBe(1.5);
+        press({ menu: true });
+
+        expect(speech.lastView?.textScale).toBe(1.5);
+    });
+
     it('leaves through the scene\'s door without starting to talk', () => {
         const {
             gameState: { discrete, interpolated }, press, tick, enterScene,
@@ -372,6 +390,17 @@ describe('entrances - scenario (stub platform)', () => {
 });
 
 describe('interact prompt - scenario (stub platform)', () => {
+    it('follows the menu text size', () => {
+        const { settings, prompt, tick } = withNpcs([AHEAD]);
+        tick();
+        expect(prompt.lastView?.textScale).toBe(1);
+
+        settings.menuTextScale = 2;
+        tick();
+
+        expect(prompt.lastView?.textScale).toBe(2);
+    });
+
     it('shows over the NPC Interact would reach', () => {
         const { gameState, prompt, tick } = withNpcs([AHEAD]);
 

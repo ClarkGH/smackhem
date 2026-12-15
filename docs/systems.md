@@ -123,8 +123,6 @@ So GPU memory grows with the number of *distinct shape sizes*, not with how much
 | Maps grow large, or long sessions visit many chunks | **Cap the chunk cache** (least recently used chunks dropped). Never delete meshes: the mesh cache is already bounded by the number of distinct sizes. | Revisiting an evicted chunk re-fetches and re-parses it, which can hitch at chunk boundaries. No risk of drawing deleted buffers. |
 | The native port (tight video memory, consoles), or maps with many unique mesh sizes | **Reference-count meshes**: add `disposeMesh` to the `Renderer` interface and free a mesh only when no loaded *or* cached chunk still uses it. This also settles W-2 ("chunks own their meshes"): today the renderer owns them and chunks share them. | Getting the counts wrong means drawing deleted buffers, which is worse than the leak it fixes. Needs careful tests. |
 
-A related race: chunk updates are async on the web. If the player crosses two chunk boundaries before the first update's loads finish, that update can unload chunks the second one needs, leaving a gap until the next crossing. It's rare at walking speed. Fix it with the cache work above, for example by letting only the newest update unload.
-
 **Loading gate (consider when the player can outrun streaming):** today the player can walk into a chunk whose data hasn't arrived yet and briefly see an empty area until it does. Many games instead pause play and show a spinner when the player gets ahead of loading. When it becomes an issue:
 - **When to trigger:** fast travel or vehicles, teleports, loading a save (which drops the player somewhere new), or slow storage and networks.
 - **How it could fit:** each tick, core checks whether the player's chunk and its neighbors are in `world.activeChunks`. If not, it holds the simulation, the same way `isPaused` does, and shows a loading overlay until they arrive. Rendering keeps running so the spinner animates.
@@ -134,17 +132,29 @@ A related race: chunk updates are async on the web. If the player crosses two ch
 
 ```mermaid
 flowchart TD
-    A[Player moves] --> B[Calculate chunk coords]
-    B --> C{Chunk loaded?}
+    A[Player enters another chunk] --> B[List the chunks in the load radius]
+    B --> C{In the world?}
 
     C -- Yes --> G[Render chunk]
 
-    C -- No --> D[Load chunk file]
-    D --> E[Parse JSON]
-    E --> F[Convert to Chunk object]
-    F --> H[Create mesh handles]
-    H --> I[Store in world]
-    I --> G[Render chunk]
+    C -- No --> K{Kept from before?}
+    K -- Yes --> W
+    K -- No --> D[Fetch chunk file]
+
+    D -- got it --> E[Parse JSON, create mesh handles]
+    D -- no such file --> S[Empty floor instead]
+    D -- fetch failed --> R[Empty floor for now]
+    E -- broken file --> S
+
+    E --> P[Keep for the session]
+    S --> P
+    P --> W{Still in the radius?}
+    R --> W
+    R -. ask again after 2s, then 4s, up to 30s .-> D
+
+    W -- Yes --> I[Add to the world]
+    W -- No --> X[Not added]
+    I --> G
 ```
 
 ## Geometry Rules (Intentional Constraints)
@@ -334,7 +344,7 @@ lerpVec3(a, b, t, out) {
 **Usage in Instance Transitions:**
 
 - Character position smoothly transitions from start position to end position
-- `t` is derived from `transitionProgress` (0.0 to 1.0) using smoothstep for easing
+- `t` is derived from `instanceTransitionProgress` (0.0 to 1.0) using smoothstep for easing
 - Progress accumulates over fixed timestep: `progress += dt * direction / duration`
 - For reverse transition: `direction = -1.0`, so progress decreases from 1.0 → 0.0
 - When a sprite spawns or transitions forward, if the sprite hits collision the animation should reverse and return to the 3d game mode.
@@ -417,7 +427,7 @@ This is console-friendly and debuggable.
   - **Never stale:** it's cleared at the start of every tick and set again only by whichever interactor runs, so it's never left over from a mode that stopped running it.
 - **Conversations are modal:**
   - **Open:** while `DiscreteState.activeSpeech` is set, `GameLoop` runs nothing else that tick. There's no time or day/night, no moving or looking, and no instance toggle; only the pause menu still opens.
-  - **Close:** Interact or Back closes it. The closing tick returns early, so the same press can't open a new one.
+  - **Close:** `ConversationSystem` handles the presses. Interact or Back closes a plain line. In a choice, Interact picks the selected answer and Back picks the last one. The closing tick returns early, so the same press can't open a new one.
   - **Time:** "time stopped" isn't a flag of its own. It's worked out from `activeSpeech`, so the two can't drift apart.
 - **On screen:**
   - **Placement:** `GameLoop.render` places the speech bubble and the prompt over the NPC's head or the entrance (`position.y + size + 0.2`), using the frame's camera: `RenderSystem.pinToViewport` for the bubble, `projectToViewport` for the prompt.
@@ -466,7 +476,7 @@ The 2D scene system (more TBD). Entered by answering Yes at an entrance in the 3
   - **Effects:** every change publishes `settings_changed`. A volume change also publishes `audio_bus_volume_changed`.
 - **Accessibility rows** (Settings → Accessibility):
   - **Reduced Motion:** instance and 2D scene transitions finish in one tick, and the camera levels at once instead of easing.
-  - **Menu Text Size:** 1×, 1.5× or 2×. It reaches the overlay through `MenuView.textScale`, and long screens scroll at bigger sizes.
+  - **Menu Text Size:** 1×, 1.5× or 2×, for menus, battles, the speech bubble and the interact prompt. Each gets it as `textScale` in its view. At bigger sizes, long titles wrap and long screens scroll. Render Scale doesn't change the size of menu text, only how sharp it is.
 - **Long screens scroll:** a list that doesn't fit scrolls only as far as needed to keep the selection on screen, so hovering a visible row never moves the list.
 - **Mouse:** the platform overlay hit-tests what it drew and sends `menuPointer { index, clicked, step? }`, never coordinates. Hover selects (disabled items included, they just can't be chosen), a click chooses, and `step` is for the `< >` arrows on value rows. It runs through the same code as keyboard and controller.
 - **Drawing:** the menu never draws. It describes itself as a `MenuView` (title, items, selection, text scale), rebuilt only when something changes (M-1). `GameLoop.render` hands it to the platform's `MenuOverlay`, or `null` to hide it once the game starts.

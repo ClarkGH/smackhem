@@ -9,7 +9,7 @@ import { flatForwardInto, PLAYER_RADIUS } from './camera';
 export const INTERACT_RANGE = 2.0;
 
 // The answers to any yes/no question. One shared array, never copied per conversation (M-1).
-// The refusal is last, so Back can always pick it (see GameLoop).
+// The refusal is last, so Back can always pick it (see ConversationSystem).
 export const YES_NO_OPTIONS: readonly string[] = ['Yes', 'No'];
 
 // Yes's index in YES_NO_OPTIONS
@@ -86,7 +86,7 @@ export default class InteractionSystem {
     }
 
     /**
-     * Every exploring tick with no conversation open (GameLoop closes conversations itself), after the interactor
+     * Every exploring tick with no conversation open (ConversationSystem closes them), after the interactor
      * has moved. The target is what the prompt shows and what Interact reaches, so the two can't disagree.
      */
     public update(gameState: GameState, intent: Readonly<PlayerIntent>, interactor: Readonly<Interactor>): void {

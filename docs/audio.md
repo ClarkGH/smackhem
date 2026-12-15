@@ -294,7 +294,7 @@ The pause menu isn't a mode change, so ambience and music keep playing while pau
 
 ### Ambience and the day phase
 
-`dayPhaseAt(timeOfDay)` is pure: day from 06:00 to 19:00, matching the sky's dawn and dusk keys, and night for the rest. `GameLoop` publishes `day_phase_changed` on the tick the phase changes. Only the world tick moves time, below the early returns for fights, speech, the 2D scene and the instance, so the phase can only change in `world_3d`.
+`dayPhaseAt(timeOfDay)` is pure: day from 06:00 to 19:00, matching the sky's dawn and dusk keys, and night for the rest. `World3DSystem` publishes `day_phase_changed` on the tick the phase changes. Only its tick moves time, and it doesn't run during fights, speech, the 2D scene or the instance, so the phase can only change in `world_3d`.
 
 ```mermaid
 flowchart TD
@@ -305,6 +305,7 @@ flowchart TD
     cmp -- no --> done["nothing"]
     cmp -- yes --> pub["day_phase_changed(phase)"]
     pub --> cross["modeAudio: stop every other bed, fading 6s<br/>play this phase's bed, fading in 6s"]
+    pub --> music["modeMusic: crossfade the day and<br/>night field music over 6s"]
 ```
 
 - **Each phase has a bed** (`AMBIENT_BEDS`). On a phase change they crossfade over `DAY_PHASE_CROSSFADE_SECONDS` (6s, a little over one game hour). Mode changes fade over `AMBIENCE_FADE_SECONDS` (1.5s).
@@ -336,14 +337,14 @@ sequenceDiagram
     BS->>Bus: game_mode_changed → battle_25djrpg
     Note over Bus: flush
     Bus->>MA: play sfx_battle_start, stop beds (1.5s)
-    Bus->>MM: stop music_field (1s), play music_battle (1s)
+    Bus->>MM: stop the field music, day or night (1s), play music_battle (1s)
     Note over Bus: next flush
     Bus->>AS: stinger, beds fade out, music crossfades
     Note over BS: the fight: BattleSounds voices sfx_hit, sfx_defeated
     BS->>Bus: game_mode_changed → world_3d (won or fled)
     Note over Bus: flush
     Bus->>MA: play the bed for dayPhaseAt(timeOfDay) (1.5s)
-    Bus->>MM: stop music_battle, play music_field from the start
+    Bus->>MM: stop music_battle, play the field music for dayPhaseAt(timeOfDay) from the start
 ```
 
 A loss goes to `game_over` instead: the beds fade out and the game over music plays. A fight started from the instance returns to it, where there's no bed, and the field music.

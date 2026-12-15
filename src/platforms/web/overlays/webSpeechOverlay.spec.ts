@@ -12,7 +12,7 @@ import { FakeElement, installFakeDom } from '../../../testing/fakeDom';
 const YES_NO = ['Yes', 'No'];
 
 const view = (choice: SpeechView['choice']): SpeechView => ({
-    text: 'Begin combat', x: 0.5, y: 0.4, choice,
+    text: 'Begin combat', x: 0.5, y: 0.4, choice, textScale: 1,
 });
 
 describe('WebSpeechOverlay', () => {
@@ -82,6 +82,26 @@ describe('WebSpeechOverlay', () => {
 
         expect(bubble.style.left).toBe(`${left}px`);
         expect(bubble.style.top).toBe(`${top}px`);
+    });
+
+    it.each([[1, '16px'], [1.5, '24px'], [2, '32px']])('draws text at %sx', (textScale, fontSize) => {
+        overlay.render({ ...view(null), textScale });
+
+        expect(bubble.style.fontSize).toBe(fontSize);
+    });
+
+    it('lets the bubble grow with its text, but never wider than the screen', () => {
+        // In em, so it follows the font size
+        expect(bubble.style.maxWidth).toBe('min(18em, 100%)');
+        expect(bubble.style.boxSizing).toBe('border-box');
+    });
+
+    it('sizes the text before placing the bubble, since bigger text makes a bigger bubble', () => {
+        Object.defineProperty(bubble, 'offsetHeight', { get: () => (bubble.style.fontSize === '32px' ? 160 : 80) });
+
+        overlay.render({ ...view(null), y: 0, textScale: 2 });
+
+        expect(bubble.style.top).toBe('160px');
     });
 
     it('hides the bubble on null', () => {

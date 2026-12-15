@@ -11,6 +11,24 @@ import { UI_FONT_FAMILY } from '../uiText';
 const BASE_FONT_SIZE = 24;
 const SELECTED_MARK = '>';
 
+// Canvas text never wraps by itself. A single word wider than maxWidth stays whole
+const wrapText = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] => {
+    const words = text.split(' ');
+    const lines: string[] = [];
+    let line = words[0];
+    for (let i = 1; i < words.length; i += 1) {
+        const longer = `${line} ${words[i]}`;
+        if (ctx.measureText(longer).width <= maxWidth) {
+            line = longer;
+        } else {
+            lines.push(line);
+            line = words[i];
+        }
+    }
+    lines.push(line);
+    return lines;
+};
+
 type MenuPointer = NonNullable<PlayerIntent['menuPointer']>;
 
 // Where mouse input goes, wired to the input service by webBootstrap
@@ -138,17 +156,25 @@ export default class WebMenuOverlay implements MenuOverlay {
         ctx.fillStyle = view.showWorld ? 'rgba(0, 0, 0, 0.45)' : 'rgba(0, 0, 0, 0.6)';
         ctx.fillRect(0, 0, overlay.width, overlay.height);
 
-        const fontSize = Math.round(BASE_FONT_SIZE * view.textScale);
+        // Buffer pixels per screen pixel, so a lower render scale blurs the text but doesn't enlarge it
+        const pixelScale = overlay.clientWidth > 0 ? overlay.width / overlay.clientWidth : 1;
+        const fontSize = Math.round(BASE_FONT_SIZE * view.textScale * pixelScale);
         const lineHeight = Math.round(fontSize * 1.6);
         // Rows and arrows get a little extra room so they're easy to hit
         const rowPadding = Math.round((lineHeight - fontSize) / 2);
         const arrowPadding = Math.round(fontSize / 2);
         const x = Math.round(overlay.width * 0.1);
         const top = Math.round(overlay.height * 0.08);
-        let y = top;
+
+        const titleSize = Math.round(fontSize * 1.5);
+        const titleLineHeight = Math.round(titleSize * 1.2);
+        // Set before wrapping, which measures with it
+        ctx.font = `bold ${titleSize}px ${UI_FONT_FAMILY}`;
+        const titleLines = wrapText(ctx, view.title, overlay.width - x * 2);
+        const rowsTop = top + lineHeight * 2 + (titleLines.length - 1) * titleLineHeight;
 
         // Rows that fit under the title, leaving a line at the bottom for the scroll marker
-        const rowsThatFit = Math.max(1, Math.floor((overlay.height - top - lineHeight * 3) / lineHeight));
+        const rowsThatFit = Math.max(1, Math.floor((overlay.height - rowsTop - lineHeight) / lineHeight));
         const visibleRows = Math.min(rowsThatFit, view.items.length);
         if (view.title !== this.lastTitle) {
             this.lastTitle = view.title;
@@ -158,10 +184,11 @@ export default class WebMenuOverlay implements MenuOverlay {
         const lastVisible = this.firstVisible + visibleRows - 1;
 
         ctx.textBaseline = 'top';
-        ctx.font = `bold ${Math.round(fontSize * 1.5)}px ${UI_FONT_FAMILY}`;
         ctx.fillStyle = 'white';
-        ctx.fillText(view.title, x, y);
-        y += lineHeight * 2;
+        for (let i = 0; i < titleLines.length; i += 1) {
+            ctx.fillText(titleLines[i], x, top + i * titleLineHeight);
+        }
+        let y = rowsTop;
 
         ctx.font = `${fontSize}px ${UI_FONT_FAMILY}`;
         // Labels start after a fixed slot for the selection mark, so they don't move when it comes and goes
