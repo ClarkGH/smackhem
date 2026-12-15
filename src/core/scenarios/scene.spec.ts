@@ -8,7 +8,7 @@ import { createScenario, type Scenario } from '../../testing/scenario';
 import { createDebugSettings } from '../settings/debugSettings';
 import {
     INVESTIGATION_ROOM, SCENES, SCENE_DEPTH_SPEED, SCENE_ORDER_PLAYER, SCENE_PLAYER_HALF, SCENE_SPEED, SCENE_SPRITE_SIZE,
-    SCENE_WIDTH_PX, blockedAt, fillDrawOrder, isShown, type Scene,
+    SCENE_WIDTH_PX, SCENE_REACH, SCENE_LANE_TOLERANCE, blockedAt, fillDrawOrder, findSceneTarget, isShown, type Scene,
 } from '../scene';
 import { SCENE_MARKER_SPACING } from '../lighting/renderSystem';
 import { dx, wrapX } from '../lane';
@@ -401,5 +401,106 @@ describe('Bumping into things - scenario (stub platform)', () => {
         scenario.tick(10);
 
         expect(scenario.gameState.interpolated.scenePosition.x).toBeCloseTo(key.center.x + step * 10);
+    });
+});
+
+describe('findSceneTarget', () => {
+    const half = { x: 10, y: 10, z: 10 };
+    const box = (id: string, x: number) => ({ id, box: { center: { x, y: 10, z: 100 }, half } });
+    const sceneWith = (...interactables: Scene['interactables']): Scene => ({ ...INVESTIGATION_ROOM, interactables });
+    const one = sceneWith(box('target.one', 1200));
+    const at = (x: number, z = 100) => ({ x, y: 0, z });
+
+    it('finds a box in front of you and within reach', () => {
+        expect(findSceneTarget(at(1170), 1, one, {})?.id).toBe('target.one');
+    });
+
+    it('finds nothing behind you', () => {
+        expect(findSceneTarget(at(1170), -1, one, {})).toBeNull();
+    });
+
+    it('reaches up to, not including, SCENE_REACH past the box\'s near edge', () => {
+        const nearEdgeAtReach = 1200 - half.x - SCENE_REACH;
+
+        expect(findSceneTarget(at(nearEdgeAtReach), 1, one, {})).toBeNull();
+        expect(findSceneTarget(at(nearEdgeAtReach + 1), 1, one, {})?.id).toBe('target.one');
+    });
+
+    it('finds nothing outside your part of the lane', () => {
+        const edge = 100 + SCENE_LANE_TOLERANCE + half.z;
+
+        expect(findSceneTarget(at(1170, edge), 1, one, {})).toBeNull();
+        expect(findSceneTarget(at(1170, edge - 1), 1, one, {})?.id).toBe('target.one');
+    });
+
+    // The farther one is listed first, so list order can't pass this
+    it('picks the nearer of two boxes in front of you', () => {
+        const two = sceneWith(box('target.far', 1220), box('target.near', 1200));
+
+        expect(findSceneTarget(at(1170), 1, two, {})?.id).toBe('target.near');
+    });
+
+    it('never targets a hidden box', () => {
+        const hidden = sceneWith({ ...box('target.hidden', 1200), shownWhen: { requires: ['debug_home.has_key'] } });
+
+        expect(findSceneTarget(at(1170), 1, hidden, {})).toBeNull();
+        expect(findSceneTarget(at(1170), 1, hidden, { 'debug_home.has_key': true })?.id).toBe('target.hidden');
+    });
+
+    it('reaches across the ring\'s seam', () => {
+        const nearSeam = sceneWith(box('target.seam', 10));
+
+        expect(findSceneTarget(at(nearSeam.ring - 20), 1, nearSeam, {})?.id).toBe('target.seam');
+    });
+});
+
+describe('Targeting - scenario (stub platform)', () => {
+    const key = INVESTIGATION_ROOM.interactables.find((item) => item.id === 'debug_home.key')!.box;
+    let scenario: Scenario;
+
+    beforeEach(() => {
+        scenario = createScenario({ debugSettings: createDebugSettings() });
+        scenario.enterScene();
+        scenario.tick(120);
+    });
+
+    it('targets the key once you walk up to it, facing it', () => {
+        const position = scenario.gameState.interpolated.scenePosition;
+        position.x = 1400;
+        position.z = key.center.z;
+
+        scenario.input.setIntent({ move: { x: 1, y: 0 } });
+        scenario.tick(60);
+
+        expect(scenario.gameState.discrete.interactTarget).toBe('debug_home.key');
+    });
+
+    it('stops targeting it when you turn around', () => {
+        const position = scenario.gameState.interpolated.scenePosition;
+        position.x = key.center.x - key.half.x - SCENE_PLAYER_HALF.x;
+        position.z = key.center.z;
+        scenario.gameState.discrete.sceneFacing = 1;
+        scenario.tick();
+        // Targeted first, so the turn is what clears it
+        expect(scenario.gameState.discrete.interactTarget).toBe('debug_home.key');
+
+        scenario.input.setIntent({ move: { x: -1, y: 0 } });
+        scenario.tick();
+
+        expect(scenario.gameState.discrete.interactTarget).toBeNull();
+    });
+
+    it('stops targeting the key once you have it', () => {
+        const position = scenario.gameState.interpolated.scenePosition;
+        position.x = key.center.x - key.half.x - SCENE_PLAYER_HALF.x;
+        position.z = key.center.z;
+        scenario.gameState.discrete.sceneFacing = 1;
+        scenario.tick();
+        expect(scenario.gameState.discrete.interactTarget).toBe('debug_home.key');
+
+        setFlag(scenario.gameState.discrete.flags, 'debug_home.has_key');
+        scenario.tick();
+
+        expect(scenario.gameState.discrete.interactTarget).toBeNull();
     });
 });

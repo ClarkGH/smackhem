@@ -14,7 +14,9 @@ import {
     type Scene,
 } from '../scene';
 import type { SceneId } from '../gameState';
-import { SCENE_BACK_Y, SCENE_MARKER_WIDTH } from '../lighting/renderSystem';
+import {
+    SCENE_BACK_Y, SCENE_MARKER_WIDTH, SCENE_PROMPT_OFFSET, sceneBoxTop,
+} from '../lighting/renderSystem';
 import { setFlag } from '../flags';
 
 type Draw =
@@ -57,6 +59,28 @@ const toNdc = (m: Float32Array, x: number, y: number): { x: number; y: number } 
     projectPointInto({ elements: m }, x, y, 0, out);
     return out;
 };
+
+describe('sceneBoxTop', () => {
+    const { ring } = INVESTIGATION_ROOM;
+    const half = { x: 12, y: 12, z: 12 };
+
+    it('is the middle of the box\'s top edge, its bottom edge at its front face', () => {
+        const out = { x: 0, y: 0 };
+
+        // The room's key, seen from the spawn
+        sceneBoxTop({ center: { x: 1500, y: 12, z: 100 }, half }, 1200, ring, out);
+
+        expect(out).toEqual({ x: 700, y: 448 });
+    });
+
+    it('goes through dx, the short way across the ring\'s seam', () => {
+        const out = { x: 0, y: 0 };
+
+        sceneBoxTop({ center: { x: 30, y: 12, z: 100 }, half }, ring - 20, ring, out);
+
+        expect(out).toEqual({ x: SCENE_WIDTH_PX / 2 + 50, y: 448 });
+    });
+});
 
 describe('Drawing the scene - scenario (stub platform)', () => {
     let scenario: Scenario;
@@ -375,6 +399,62 @@ describe('Drawing the scene - scenario (stub platform)', () => {
             } finally {
                 rooms['debug_home.investigation_room'] = room;
             }
+        });
+    });
+
+    describe('the interact prompt', () => {
+        // Up against the key's left side, facing it: the key is 28 units to your right
+        const faceTheKey = (): void => {
+            scenario.enterScene();
+            const position = scenario.gameState.interpolated.scenePosition;
+            position.x = 1472;
+            position.z = 100;
+            scenario.gameState.discrete.sceneFacing = 1;
+            scenario.tick();
+        };
+        // The key's top middle, raised by the offset, in the game area's units
+        const overKey = { x: SCENE_WIDTH_PX / 2 + 28, y: 448 - SCENE_PROMPT_OFFSET };
+
+        it('sits over the box you\'d interact with', () => {
+            faceTheKey();
+
+            const view = scenario.prompt.lastView;
+            expect(view).not.toBeNull();
+            expect(view!.x).toBeCloseTo(overKey.x / SCENE_WIDTH_PX, 6);
+            expect(view!.y).toBeCloseTo(overKey.y / SCENE_HEIGHT_PX, 6);
+        });
+
+        it('stays over the box on a wider screen, with bezel either side', () => {
+            vi.spyOn(scenario.renderer, 'getViewportWidth').mockReturnValue(1200);
+            faceTheKey();
+
+            // 1200 x 600 shows the game area at full height with 200 units of bezel on each side
+            const view = scenario.prompt.lastView;
+            expect(view).not.toBeNull();
+            expect(view!.x).toBeCloseTo((overKey.x + 200) / 1200, 6);
+            expect(view!.y).toBeCloseTo(overKey.y / SCENE_HEIGHT_PX, 6);
+        });
+
+        it('shows nothing when there\'s nothing to interact with', () => {
+            faceTheKey();
+            // Shown first, so hiding it means something
+            expect(scenario.prompt.lastView).not.toBeNull();
+
+            scenario.gameState.discrete.sceneFacing = -1;
+            scenario.tick();
+
+            expect(scenario.prompt.lastView).toBeNull();
+        });
+
+        it('goes away when you leave the scene', () => {
+            faceTheKey();
+            expect(scenario.prompt.lastView).not.toBeNull();
+
+            scenario.press({ interact: true });
+            scenario.tick();
+
+            expect(scenario.gameState.discrete.gameMode).toBe('world_3d');
+            expect(scenario.prompt.lastView).toBeNull();
         });
     });
 

@@ -1,6 +1,8 @@
 import type { GameState } from './gameState';
 import type { World } from './world';
 import type RenderSystem from './lighting/renderSystem';
+import { SCENE_PROMPT_OFFSET, sceneBoxTop } from './lighting/renderSystem';
+import { SCENES } from './scene';
 import type { Vec3 } from '../types/common';
 import type { SpeechOverlay, SpeechView } from '../services/speechOverlay';
 import type { PromptOverlay, PromptView } from '../services/promptOverlay';
@@ -32,8 +34,8 @@ class ShownOverlay<V> {
 }
 
 /**
- * The speech bubble and the interact prompt, placed over NPCs' heads each frame.
- * Runs after the 3D frame is drawn, so they're placed with this frame's camera.
+ * The speech bubble and the interact prompt, placed each frame over an NPC's head, or a scene item's box.
+ * Runs after the frame is drawn, so they're placed with this frame's camera.
  */
 export default class OverheadOverlays {
     // Filled in place every frame they show (M-1)
@@ -47,6 +49,8 @@ export default class OverheadOverlays {
     private readonly promptView: PromptView = { x: 0, y: 0 };
 
     private readonly head: Vec3 = { x: 0, y: 0, z: 0 };
+
+    private readonly boxTop = { x: 0, y: 0 };
 
     private readonly speech: ShownOverlay<SpeechView>;
 
@@ -86,7 +90,9 @@ export default class OverheadOverlays {
     // Where over an NPC's head lands on screen, false when it can't be shown: menus, other modes, behind the camera
     private projectOverHead(gameState: GameState, npcId: string, out: { x: number; y: number }): boolean {
         const { gameMode, isPaused } = gameState.discrete;
-        if (isPaused || (gameMode !== 'world_3d' && gameMode !== 'instance_3d')) return false;
+        if (isPaused) return false;
+        if (gameMode === 'scene_2d') return this.projectOverSceneItem(gameState, npcId, out);
+        if (gameMode !== 'world_3d' && gameMode !== 'instance_3d') return false;
         const npc = this.world.findNpc(npcId);
         if (!npc) return false;
         const { head } = this;
@@ -94,5 +100,20 @@ export default class OverheadOverlays {
         head.y = npc.position.y + npc.size + OVERHEAD_OFFSET;
         head.z = npc.position.z;
         return this.renderSystem.projectToViewport(head, out);
+    }
+
+    private projectOverSceneItem(gameState: GameState, itemId: string, out: { x: number; y: number }): boolean {
+        const { sceneId } = gameState.discrete;
+        if (!sceneId) return false;
+        const scene = SCENES[sceneId];
+        for (let i = 0; i < scene.interactables.length; i += 1) {
+            const item = scene.interactables[i];
+            if (item.id === itemId) {
+                const { boxTop } = this;
+                sceneBoxTop(item.box, gameState.interpolated.scenePosition.x, scene.ring, boxTop);
+                return this.renderSystem.projectSceneToViewport(boxTop.x, boxTop.y - SCENE_PROMPT_OFFSET, out);
+            }
+        }
+        return false;
     }
 }

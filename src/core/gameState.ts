@@ -28,6 +28,7 @@ export interface DiscreteState {
     instanceIsActive: boolean;
     instanceIsTransitioning: boolean;
     instanceTransitionDirection: 1 | -1;
+    // An NPC id or a scene item id: safe to share, because only the current mode writes it and the loop clears it every tick
     interactTarget: string | null;
     savedCameraState: { position: Vec3; yaw: number; pitch: number } | null;
     sceneIsTransitioning: boolean;

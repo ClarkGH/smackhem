@@ -98,6 +98,37 @@ export const blockedAt = (
     return false;
 };
 
+// Placeholders from the prototype: how far past a target's near edge you reach,
+// and how far off its depth you can stand (plus its half-depth, so a deep box is easy to reach)
+export const SCENE_REACH = 45;
+export const SCENE_LANE_TOLERANCE = 30;
+
+// The nearest shown item in front of you and in your part of the lane, or null.
+// In front: along x through dx times facing, from its center being up to half its width behind you,
+// to its near edge being under SCENE_REACH ahead. Pure, so it tests without a loop.
+export const findSceneTarget = (
+    position: Readonly<Vec3>,
+    facing: SceneFacing,
+    scene: Readonly<Scene>,
+    flags: Readonly<Flags>,
+): Readonly<SceneInteractable> | null => {
+    const items = scene.interactables;
+    let best: Readonly<SceneInteractable> | null = null;
+    let bestDistance = Infinity;
+    for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        const { center, half } = item.box;
+        const ahead = dx(center.x, position.x, scene.ring) * facing;
+        const inFront = ahead > -half.x && ahead - half.x < SCENE_REACH;
+        const inLane = Math.abs(position.z - center.z) < SCENE_LANE_TOLERANCE + half.z;
+        if (inFront && inLane && isShown(item, flags) && Math.abs(ahead) < bestDistance) {
+            best = item;
+            bestDistance = Math.abs(ahead);
+        }
+    }
+    return best;
+};
+
 // Stands in for you in a draw order; items are their index in scene.interactables
 export const SCENE_ORDER_PLAYER = -1;
 
@@ -164,6 +195,12 @@ export class Scene2DSystem {
 
         if (discreteState.gameMode !== 'scene_2d') return;
         this.walk(gameState, intent, dt);
+
+        // After walking, so the target is where you ended up, facing your new way
+        const { sceneId } = discreteState;
+        if (!sceneId) return;
+        const target = findSceneTarget(interpolatedState.scenePosition, discreteState.sceneFacing, SCENES[sceneId], discreteState.flags);
+        discreteState.interactTarget = target ? target.id : null;
     }
 
     // Along the ring and into depth, then facing

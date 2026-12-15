@@ -427,6 +427,7 @@ The 2D scene system (more TBD). Entered from Pause → Debug → Enter 2D Scene:
 - **Entering** puts you at the scene's spawn, facing its way, on every entry, not only the first.
 - **Facing** changes only when you move sideways.
 - **Interactables** are boxes on the lane. Shown ones are solid: you move one axis at a time, so you slide along them, and touching doesn't block. Hidden ones aren't drawn or solid.
+- **Targeting:** the nearest shown interactable in front of you and in your part of the lane is the `interactTarget`, the same field NPCs use in 3D. The prompt shows over it.
 
 ## Menu System
 

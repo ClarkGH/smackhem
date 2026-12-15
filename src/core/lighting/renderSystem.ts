@@ -20,7 +20,7 @@ import {
 } from '../scene';
 import { dx } from '../lane';
 import {
-    matrixMultiplyInto, orthographic, fitLogicalOrtho, projectPointInto,
+    matrixMultiplyInto, orthographic, fitLogicalOrtho, projectPointInto, type OrthoBounds,
 } from '../math/mathHelpers';
 
 // The lane's back edge on screen: a point at depth z and height y lands at BACK_Y + z - y (scene spike, The lane)
@@ -31,6 +31,23 @@ export const SCENE_MARKER_WIDTH = 2;
 const SCENE_MARKER_COLOR: Readonly<Vec3> = { x: 0.25, y: 0.25, z: 0.25 };
 // One color for every placeholder until the 0.5.0 sprites
 const SCENE_PLACEHOLDER_COLOR: Readonly<Vec3> = { x: 0.7, y: 0.7, z: 0.7 };
+// How far above a box's top the prompt is anchored, in the scene's units
+export const SCENE_PROMPT_OFFSET = 8;
+
+// The middle of a box's top edge on the scene's screen, in its logical units: drawing and the prompt both use it.
+// Its bottom edge sits at its front face, where collision stops you.
+export const sceneBoxTop = (
+    box: Readonly<LaneBox>,
+    cameraX: number,
+    ring: number,
+    out: { x: number; y: number },
+): void => {
+    const { center, half } = box;
+    // eslint-disable-next-line no-param-reassign
+    out.x = SCENE_WIDTH_PX / 2 + dx(center.x, cameraX, ring);
+    // eslint-disable-next-line no-param-reassign
+    out.y = SCENE_BACK_Y + center.z + half.z - (center.y + half.y);
+};
 
 // The sky colors copied from the palette each frame, listed once rather than every frame (M-1)
 const SKY_COLOR_FIELDS = ['horizon', 'upper', 'zenith', 'glow', 'cloudLight', 'cloudMid', 'cloudShadow'] as const;
@@ -94,6 +111,11 @@ export default class RenderSystem {
     private readonly sunLight: { direction: Vec3; color: Vec3 };
 
     private readonly moonLight: { direction: Vec3; color: Vec3 };
+
+    // The logical units the whole viewport shows, bezel included. Null until a scene frame is drawn
+    private sceneBounds: OrthoBounds | null = null;
+
+    private readonly boxTop = { x: 0, y: 0 };
 
     // Viewport the scene projection was last built for, rebuilt only when it changes (M-1)
     private sceneOrthoWidth = 0;
@@ -295,20 +317,14 @@ export default class RenderSystem {
         }
     }
 
-    // Flat and front-on: its bottom edge sits at its front face, where collision stops you
+    // Flat and front-on
     private drawSceneBox(box: Readonly<LaneBox>, cameraX: number, ring: number): void {
-        const { center, half } = box;
-        const middle = SCENE_WIDTH_PX / 2;
-        const offset = dx(center.x, cameraX, ring);
+        const { half } = box;
+        const { boxTop } = this;
+        sceneBoxTop(box, cameraX, ring, boxTop);
         // Any part on screen: the clip trims the rest
-        if (Math.abs(offset) > middle + half.x) return;
-        this.renderer.fillRect?.(
-            middle + offset - half.x,
-            SCENE_BACK_Y + center.z + half.z - (center.y + half.y),
-            half.x * 2,
-            half.y * 2,
-            SCENE_PLACEHOLDER_COLOR,
-        );
+        if (boxTop.x + half.x < 0 || boxTop.x - half.x > SCENE_WIDTH_PX) return;
+        this.renderer.fillRect?.(boxTop.x - half.x, boxTop.y, half.x * 2, half.y * 2, SCENE_PLACEHOLDER_COLOR);
     }
 
     private drawScenePlayer(texture: TextureHandle, position: Readonly<Vec3>): void {
@@ -341,6 +357,16 @@ export default class RenderSystem {
         }
         this.renderer.fillRect?.(0, SCENE_BACK_Y - half, SCENE_WIDTH_PX, SCENE_MARKER_WIDTH, SCENE_MARKER_COLOR);
         this.renderer.fillRect?.(0, SCENE_BACK_Y + scene.depth - half, SCENE_WIDTH_PX, SCENE_MARKER_WIDTH, SCENE_MARKER_COLOR);
+    }
+
+    // Where a scene point (logical units) lands on screen, 0..1 across the viewport with y down: the bezel is
+    // accounted for. False until a scene frame has been drawn, like projectToViewport
+    public projectSceneToViewport(x: number, y: number, out: { x: number; y: number }): boolean {
+        const bounds = this.sceneBounds;
+        if (!bounds) return false;
+        out.x = (x - bounds.left) / (bounds.right - bounds.left);
+        out.y = (y - bounds.top) / (bounds.bottom - bounds.top);
+        return true;
     }
 
     /**
@@ -421,6 +447,7 @@ export default class RenderSystem {
                 this.sceneOrthoWidth = width;
                 this.sceneOrthoHeight = height;
                 const bounds = fitLogicalOrtho(width, height, SCENE_WIDTH_PX, SCENE_HEIGHT_PX);
+                this.sceneBounds = bounds;
                 const orthoProj = orthographic(bounds.left, bounds.right, bounds.bottom, bounds.top, 0.1, 100.0);
                 const orthoElements = orthoProj.elements;
                 const sceneOrthoElements = this.sceneOrthoProj.elements;

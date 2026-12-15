@@ -154,8 +154,8 @@ src/
 │  │  ├─ npc.spec.ts          # NPC collision, and its billboard's texture and placement
 │  │  ├─ pause.spec.ts        # Pause, resume and quit-to-menu
 │  │  ├─ presses.spec.ts      # Presses on a frame with no tick wait for the next one, used once
-│  │  ├─ scene.spec.ts        # 2D scene movement: along the ring, into depth, facing, spawn on every entry, the room's interactables, when they show, the draw order, bumping into things and sliding along them
-│  │  ├─ sceneDraw.spec.ts    # 2D scene drawing: bezel, then game area in logical units, clipped to it, no fade, no world under it, you in the middle at your depth, floor lines scrolling across the seam, then the room's boxes and you, back to front
+│  │  ├─ scene.spec.ts        # 2D scene movement: along the ring, into depth, facing, spawn on every entry, the room's interactables, when they show, the draw order, bumping into things and sliding along them, what Interact would reach
+│  │  ├─ sceneDraw.spec.ts    # 2D scene drawing: bezel, then game area in logical units, clipped to it, no fade, no world under it, you in the middle at your depth, floor lines scrolling across the seam, then the room's boxes and you, back to front, the interact prompt over its box
 │  │  └─ timeOfDay.spec.ts    # Day clock: advances per tick, wraps, stands still when frozen
 │  └─ math/                   # Shared engine math logic
 │     ├─ aabb.ts              # Axis aligned bounding box
