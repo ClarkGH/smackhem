@@ -13,6 +13,7 @@ import { createWebInputState, syncWebInput, type WebInputState } from './webInpu
 interface FakePad {
     axes: number[];
     buttons: { pressed: boolean }[];
+    mapping?: string;
 }
 
 const createPad = (): FakePad => ({
@@ -140,5 +141,73 @@ describe('web gamepad mapping', () => {
 
         expect(moveX).toBeCloseTo(0.5);
         expect(moveY).toBeCloseTo(-0.5);
+    });
+
+    describe('which controller is read', () => {
+        const plugIn = (slots: (FakePad | null)[]): void => {
+            vi.stubGlobal('navigator', { getGamepads: () => slots });
+        };
+
+        it('finds one in a later slot when the first is empty', () => {
+            plugIn([null, null, pad]);
+            pad.buttons[0].pressed = true;
+
+            expect(frame().actions.Interact).toBe(true);
+        });
+
+        it('skips a device without the standard layout when a real controller follows it', () => {
+            plugIn([{ ...createPad(), mapping: '' }, { ...pad, mapping: 'standard' }]);
+            pad.buttons[0].pressed = true;
+
+            expect(frame().actions.Interact).toBe(true);
+        });
+
+        it('still reads a controller without the standard layout when it is the only one', () => {
+            plugIn([null, { ...pad, mapping: '' }]);
+            pad.buttons[0].pressed = true;
+
+            expect(frame().actions.Interact).toBe(true);
+        });
+
+        it('takes the first of two', () => {
+            const second = createPad();
+            plugIn([pad, second]);
+            second.buttons[0].pressed = true;
+
+            expect(frame().actions.Interact).toBe(false);
+        });
+
+        it('keeps the first press after reconnecting, though that button was down when it was unplugged', () => {
+            pad.buttons[0].pressed = true;
+            frame();
+            plugIn([null]);
+            expect(frame().actions.Interact).toBe(false);
+
+            plugIn([pad]);
+
+            expect(frame().actions.Interact).toBe(true);
+        });
+
+        it('keeps the first stick push after reconnecting too', () => {
+            pad.axes[1] = -0.9;
+            frame();
+            plugIn([null]);
+            frame();
+
+            plugIn([pad]);
+
+            expect(frame().navigate.y).toBe(1);
+        });
+
+        it('keeps the first press when another controller takes over', () => {
+            pad.buttons[0].pressed = true;
+            frame();
+            const second = createPad();
+            second.buttons[0].pressed = true;
+
+            plugIn([null, second]);
+
+            expect(frame().actions.Interact).toBe(true);
+        });
     });
 });

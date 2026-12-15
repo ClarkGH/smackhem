@@ -59,6 +59,8 @@ export interface WebInputState {
     menuOpen: boolean;
     // Last menu step pressed this frame
     navigate: { x: number; y: number };
+    // The navigator.getGamepads() slot being read, -1 for none
+    padSlot: number;
     // Previous frame's gamepad state, to act on presses rather than holds
     padButtons: boolean[];
     padStickStep: { x: number; y: number };
@@ -83,6 +85,7 @@ export const createWebInputState = (keyMapping?: KeyMapping): WebInputState => (
     menu: false,
     menuOpen: false,
     navigate: { x: 0, y: 0 },
+    padSlot: -1,
     padButtons: [],
     padStickStep: { x: 0, y: 0 },
     lastDevice: 'keyboard',
@@ -172,9 +175,8 @@ export const setupWebInput = (
         console.log(`Gamepad connected: ${e.gamepad.id}`);
     });
 
-    window.addEventListener('gamepadisconnected', (e) => {
-        const event = e as GamepadEvent;
-        console.log(`Gamepad disconnected: ${event.gamepad.id}`);
+    window.addEventListener('gamepaddisconnected', (e) => {
+        console.log(`Gamepad disconnected: ${e.gamepad.id}`);
     });
 };
 
@@ -182,6 +184,18 @@ const stickStep = (value: number): number => {
     if (value > STICK_NAVIGATE_THRESHOLD) return 1;
     if (value < -STICK_NAVIGATE_THRESHOLD) return -1;
     return 0;
+};
+
+// The slot to read, -1 for none. The first standard-layout pad, since PAD_BUTTON assumes that layout and
+// other devices can show up as gamepads. Failing that, the first one there.
+const findPadSlot = (pads: readonly (Gamepad | null)[]): number => {
+    let fallback = -1;
+    for (let i = 0; i < pads.length; i += 1) {
+        const pad = pads[i];
+        if (pad?.mapping === 'standard') return i;
+        if (pad && fallback < 0) fallback = i;
+    }
+    return fallback;
 };
 
 export const syncWebInput = (
@@ -226,7 +240,16 @@ export const syncWebInput = (
         finalMoveY /= len;
     }
 
-    const gamepad = navigator.getGamepads()[0];
+    const pads = navigator.getGamepads();
+    const padSlot = findPadSlot(pads);
+    if (padSlot !== webState.padSlot) {
+        // What was held on the last pad says nothing about this one, and would swallow its first press
+        webState.padSlot = padSlot;
+        webState.padButtons.length = 0;
+        webState.padStickStep.x = 0;
+        webState.padStickStep.y = 0;
+    }
+    const gamepad = pads[padSlot];
     if (gamepad) {
         const dz = (v: number) => (Math.abs(v) < STICK_DEADZONE ? 0 : v);
         const padMoveX = dz(gamepad.axes[0]);

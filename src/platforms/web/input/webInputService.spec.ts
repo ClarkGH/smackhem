@@ -105,6 +105,17 @@ describe('WebInputService', () => {
         expect(frame().move.y).toBe(0);
     });
 
+    it.each([
+        ['gamepadconnected', 'Gamepad connected: Pad 1'],
+        ['gamepaddisconnected', 'Gamepad disconnected: Pad 1'],
+    ])('logs %s', (event, message) => {
+        const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+        window.dispatch(event, { gamepad: { id: 'Pad 1' } });
+
+        expect(log).toHaveBeenCalledWith(message);
+    });
+
     describe('letting go of a movement key', () => {
         it('stops, with Shift pressed while walking (it comes up as W)', () => {
             key('w', 'KeyW');
