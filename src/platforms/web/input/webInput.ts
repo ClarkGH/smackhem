@@ -198,6 +198,17 @@ const findPadSlot = (pads: readonly (Gamepad | null)[]): number => {
     return fallback;
 };
 
+const NO_PADS: readonly (Gamepad | null)[] = [];
+
+// A browser can lack the Gamepad API, or refuse it inside an iframe. The keyboard and mouse still work then
+const readPads = (): readonly (Gamepad | null)[] => {
+    try {
+        return navigator.getGamepads();
+    } catch {
+        return NO_PADS;
+    }
+};
+
 export const syncWebInput = (
     coreState: InputState,
     webState: WebInputState,
@@ -240,7 +251,7 @@ export const syncWebInput = (
         finalMoveY /= len;
     }
 
-    const pads = navigator.getGamepads();
+    const pads = readPads();
     const padSlot = findPadSlot(pads);
     if (padSlot !== webState.padSlot) {
         // What was held on the last pad says nothing about this one, and would swallow its first press
@@ -251,13 +262,16 @@ export const syncWebInput = (
     }
     const gamepad = pads[padSlot];
     if (gamepad) {
+        // A device without the standard layout can have fewer than 4 axes, and undefined here would turn
+        // the player's position into NaN for good
+        const readAxis = (index: number): number => gamepad.axes[index] ?? 0;
         const dz = (v: number) => (Math.abs(v) < STICK_DEADZONE ? 0 : v);
-        const padMoveX = dz(gamepad.axes[0]);
-        const padMoveY = dz(gamepad.axes[1]);
+        const padMoveX = dz(readAxis(0));
+        const padMoveY = dz(readAxis(1));
 
         // The right stick is a turn rate, kept apart from the mouse's distance
-        finalLookRateX = dz(gamepad.axes[2]);
-        finalLookRateY = dz(gamepad.axes[3]);
+        finalLookRateX = dz(readAxis(2));
+        finalLookRateY = dz(readAxis(3));
 
         if (padMoveX !== 0 || padMoveY !== 0) {
             // Cap at length 1, not normalize: a corner can read (1, 1), a half tilt stays half speed
@@ -301,8 +315,8 @@ export const syncWebInput = (
         if (padRight) navigateX = 1;
 
         // One menu step per left stick push, stick up is negative
-        const stepX = stickStep(gamepad.axes[0]);
-        const stepY = -stickStep(gamepad.axes[1]);
+        const stepX = stickStep(readAxis(0));
+        const stepY = -stickStep(readAxis(1));
         if (stepX !== 0 && stepX !== webState.padStickStep.x) navigateX = stepX;
         if (stepY !== 0 && stepY !== webState.padStickStep.y) navigateY = stepY;
         webState.padStickStep.x = stepX;

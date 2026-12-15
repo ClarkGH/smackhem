@@ -53,11 +53,7 @@ The web build is planned for itch.io, which runs HTML5 games inside an iframe. T
 
 **Before the first upload:**
 
-- [ ] **Fix the asset paths (release blocker).** itch serves the game from a subfolder, not the site root, so everything must load by relative paths:
-  - the Vite build has no `base` set, so it defaults to `/`; set `base: './'` in `vite.config.mts`;
-  - `webBootstrap.ts` fetches chunks from `/chunks/` and audio from `/assets/audio/`, both absolute; make them relative.
-
-  Textures already use a relative path (`assets/images/`).
+- [x] **Asset paths are relative.** itch serves the game from a subfolder, not the site root, so nothing may load from a path starting with `/`.
 - [ ] Zip the contents of `dist/`, with `index.html` at the top level of the zip.
 - [ ] Upload as a draft and check fullscreen, pointer lock, keyboard focus and audio inside itch's iframe.
 

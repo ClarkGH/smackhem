@@ -45,8 +45,9 @@ export const createWebPlatform = async (): Promise<PlatformServices & { canvas: 
     const renderer = new WebGLRenderer(canvas);
     const input = new WebInputService(canvas);
     const clock = new WebClock();
-    const chunkSource = new WebChunkSource('/chunks/');
-    const audio = new WebAudioService('/assets/audio/');
+    // Relative, with no leading slash: itch.io serves the game from a subfolder, not the site root
+    const chunkSource = new WebChunkSource('chunks/');
+    const audio = new WebAudioService('assets/audio/');
     const menu = new WebMenuOverlay(canvas, {
         pointer: (pointer) => input.pointMenu(pointer),
         back: () => input.pressBack(),

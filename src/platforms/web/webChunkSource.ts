@@ -14,12 +14,12 @@ export default class WebChunkSource implements ChunkSource {
 
     private basePath: string;
 
-    constructor(basePath: string = '/chunks/') {
+    constructor(basePath: string = 'chunks/') {
         this.basePath = basePath;
     }
 
     /**
-     * File path format: /chunks/{fileX}_{fileZ}.json
+     * File path format: chunks/{fileX}_{fileZ}.json
      * Where fileX = chunkX + CHUNK_COORD_OFFSET, fileZ = chunkZ + CHUNK_COORD_OFFSET
      * This ensures all filenames are non-negative (e.g., chunk -1,0 becomes file 9999_10000.json)
      */

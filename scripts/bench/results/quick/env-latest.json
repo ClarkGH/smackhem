@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-12-14T17:37:47.001Z",
+  "startedAt": "2026-12-15T22:10:20.578Z",
   "cpu": "AMD Ryzen 7 3700X 8-Core Processor",
   "cores": 16,
   "memGB": 31,
@@ -16,7 +16,7 @@
   "runs": 20,
   "warmups": 3,
   "every": 1,
-  "only": "4d3fb54,b2f00c4,f22d633,c9fee7d,8a5d394,fb696cc,f2e3f3f,b4f4ad1,77682c7,b43ce34,675fa5a,eadfeac,dd031a4,d44f7cf,a711c0e,d7c1ece,37ab04b,de88f28,cc96b6c,97b8739,612ea0b",
+  "only": "db023b5",
   "control": {
     "sha": "b58937d",
     "every": 0,

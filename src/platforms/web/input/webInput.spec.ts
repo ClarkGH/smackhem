@@ -143,6 +143,26 @@ describe('web gamepad mapping', () => {
         expect(moveY).toBeCloseTo(-0.5);
     });
 
+    it.each([0, 1, 2, 3])('reads the axes a pad with only %i does not have as centered', (count) => {
+        pad.axes = pad.axes.slice(0, count);
+
+        const { axes } = frame();
+
+        // + 0 turns -0 into 0, which toEqual tells apart
+        expect([axes.moveX + 0, axes.moveY + 0, axes.lookRateX + 0, axes.lookRateY + 0]).toEqual([0, 0, 0, 0]);
+        expect(web.lastDevice).toBe('keyboard');
+    });
+
+    it.each([
+        ['has no Gamepad API', {}],
+        ['refuses it', { getGamepads: () => { throw new Error('SecurityError'); } }],
+    ])('keeps the keyboard working when the browser %s', (_case, navigator) => {
+        vi.stubGlobal('navigator', navigator);
+        web.pressedKeys.add(web.keyMapping.forward[0]);
+
+        expect(frame().axes.moveY).toBe(1);
+    });
+
     describe('which controller is read', () => {
         const plugIn = (slots: (FakePad | null)[]): void => {
             vi.stubGlobal('navigator', { getGamepads: () => slots });

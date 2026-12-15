@@ -15,11 +15,13 @@ How big Smackhem's code is and how fast it boots, measured on every commit in th
 
 ## Summary
 
-Measured 2026-11-24, through commit `b58937d`:
+Version 0.4.0 (`db023b5`), measured 2026-12-15:
 
-- **Size:** 42.4 KB of JavaScript (brotli), of which 19.4 KB loads at startup. 294 of 300 commits built; the other 6 came before there was anything to build.
-- **Boot:** the first WebGL draw happens about **119 ms** after navigation starts (median of 20 cold loads, software WebGL, an empty world). The last 30 commits all fall between 109 and 121 ms.
-- **Per frame:** about 0.4 ms of CPU work in a typical frame, 0.75 ms at the 95th percentile. No long tasks, so total blocking time is 0.
+- **Size:** 46.2 KB of JavaScript (brotli), of which 22.3 KB loads at startup. 350 of 356 commits built; the other 6 came before there was anything to build.
+- **Boot:** the first WebGL draw happens about **124 ms** after navigation starts (median of 20 cold loads, software WebGL, an empty world). The November baseline build (`b58937d`) took 121 ms just before it, so the difference is within the noise.
+- **Per frame:** about 0.4 ms of CPU work in a typical frame, 1.1 ms at the 95th percentile. No long tasks, so total blocking time is 0.
+
+The full history up to the baseline was measured in one night, 2026-11-24. Later commits were added in separate runs, so compare their boot times with the baseline build from the same run, not with the November numbers ([why](#040-against-the-baseline)).
 
 These are numbers to compare commits with, not a promise of what a player sees. See [Limits](#limits).
 
@@ -65,8 +67,9 @@ Raw data:
 
 - [`size.csv`](../scripts/bench/results/size.csv): one row per commit.
 - [`quick/perf-summary.csv`](../scripts/bench/results/quick/perf-summary.csv): one row per commit (and per control check), with median, p95 and IQR per metric.
-- [`quick/perf-runs.csv`](../scripts/bench/results/quick/perf-runs.csv): every measured load (6,160 rows).
-- [`quick/env.json`](../scripts/bench/results/quick/env.json): the machine and settings.
+- [`quick/perf-runs.csv`](../scripts/bench/results/quick/perf-runs.csv): every measured load (7,400 rows).
+- [`quick/checks.csv`](../scripts/bench/results/quick/checks.csv): the baseline check from each later run.
+- [`quick/env.json`](../scripts/bench/results/quick/env.json): the machine and settings. `env-latest.json` is the same for the newest run.
 
 `quick-default-flags/` is an earlier run from the same day, before the WebGL flags were pinned. The machine was busy during it and it had no control, so none of the numbers here come from it. It's kept so nothing is hidden.
 
@@ -78,10 +81,26 @@ Raw data:
 | 74–127 | 0.3.0 lighting, before asset loading | 76 ms | 6.1 → 10.3 KB |
 | 128–132 | Chunk data loaded before the first draw, still tracked in git | 165 ms | 11.3 KB |
 | 133–300 | `public/` untracked: the world loads empty (see [Limits](#limits)) | 108 ms (99–145) | 11.3 → 42.4 KB |
+| 301–356 | Up to 0.4.0: the debug overlay and the 2D scene. Later runs, on a slightly slower machine | 120 ms (117–128) | 42.4 → 46.2 KB |
 
 Commits 7–15 have no boot numbers: they build, but nothing draws with WebGL yet.
 
-### HEAD (`b58937d`)
+### 0.4.0 against the baseline
+
+Both measured in the same run on 2026-12-15, the baseline first:
+
+| Metric (median) | Baseline (`b58937d`) | 0.4.0 (`db023b5`) |
+| --- | --- | --- |
+| `firstDraw` | 121.5 ms | 124.0 ms (p95 133.1, IQR 4.7) |
+| `firstFrameDone` | 126.5 ms | 127.9 ms |
+| `fcp` | 190.4 ms | 197.0 ms |
+| `tbt` | 0 ms | 0 ms |
+| Frame work, p50 / p95 / p99 | 0.41 / 0.97 / 1.44 ms | 0.42 / 1.11 / 1.79 ms |
+| JavaScript, brotli (at startup) | 42.4 KB (19.4 KB) | 46.2 KB (22.3 KB) |
+
+**This run is marked "not comparable" with November.** The baseline build should draw within 112–119 ms. It took 121.5 ms before 0.4.0 and 126.3 ms after, and the second check was noisy (IQR 28 ms), so something else was using the machine by then. The 0.4.0 loads themselves were steady. All three runs in December were over the limit. The Linux kernel was updated in between, but that hasn't been confirmed as the cause.
+
+### The November baseline (`b58937d`)
 
 | Metric | Median | p95 | IQR |
 | --- | --- | --- | --- |
@@ -91,16 +110,17 @@ Commits 7–15 have no boot numbers: they build, but nothing draws with WebGL ye
 | `tbt` | 0 ms | 0 ms | 0 ms |
 | Frame work, p50 / p95 / p99 | 0.37 / 0.75 / 1.30 ms | | |
 
-Size at HEAD: 42.4 KB brotli (48.9 KB gzip, 159.6 KB raw) in 2 files; 19.4 KB brotli at startup.
+Size: 42.4 KB brotli (48.9 KB gzip, 159.6 KB raw) in 2 files; 19.4 KB brotli at startup.
 
 ## Findings
 
 - **The biggest boot change was asset loading, not code size.** Commit `4d90c53` (2026-01-18) started loading chunk data before the world draws, and first draw went from 76 ms to 169 ms in one commit. The code grew by 1 KB.
-- **Since then, boot has held steady while the code quadrupled.** From commit 133 to HEAD, JavaScript grew from 11.3 to 42.4 KB, while first draw stayed around 100–120 ms. The largest single additions were the lose condition and game over (+6.1 KB, `d1bdab9`), the main menu with saved settings (+4.8 KB, `002e8de`), and the debug menu with shadows (+4.1 KB, `85b6700`).
-- **The startup split came with 0.3.0.** From `07ca27a` on, Vite builds 2 files and only part of the JavaScript loads at startup. Today that's 19.4 of 42.4 KB.
+- **Since then, boot has held steady while the code quadrupled.** From commit 133 to the November baseline, JavaScript grew from 11.3 to 42.4 KB, while first draw stayed around 100–120 ms. The largest single additions were the lose condition and game over (+6.1 KB, `d1bdab9`), the main menu with saved settings (+4.8 KB, `002e8de`), and the debug menu with shadows (+4.1 KB, `85b6700`).
+- **0.4.0 added 3.9 KB and no measurable boot time.** The largest additions were the 2D scene's backdrops and shadows (+0.6 KB, `a81d8b6`), its door (+0.5 KB, `1b75f46`), and walking in the scene (+0.5 KB, `64fc643`). Reworking the debug overlay saved 1.0 KB (`de88f28`).
+- **The startup split came with 0.3.0.** From `07ca27a` on, Vite builds 2 files and only part of the JavaScript loads at startup. In 0.4.0 that's 22.3 of 46.2 KB.
 - **Removing unused code didn't shrink the bundle.** The 2026-11-17 cleanups (`48d7e37`, `f80e063`) changed the build by 0 and +8 bytes: Vite's tree-shaking was already dropping that code. Those cleanups were for the people reading the code, not for size.
 - **Upgrading Vite 4 to 6 changed almost nothing:** −52 bytes at `bb937df`.
-- **Per-frame work is small:** under 1 ms at the 95th percentile, with no long tasks. Boot, not frame time, is where to look first.
+- **Per-frame work is small:** about 1 ms at the 95th percentile, with no long tasks. Boot, not frame time, is where to look first.
 
 Commit-to-commit differences of about 7 ms or less are noise: that's how far the control moved over one night.
 
@@ -110,7 +130,7 @@ Commit-to-commit differences of about 7 ms or less are noise: that's how far the
 - **Software WebGL.** SwiftShader draws on the CPU. A real GPU is faster, so treat absolute numbers as pessimistic and use them to compare commits.
 - **One machine, headless.** AMD Ryzen 7 3700X, Linux, Chromium 159 (see `env.json`). Other machines give other absolute numbers.
 - **Cold loads at normal CPU speed only.** The `full` profile (warm cache, 4× CPU slowdown) exists but hasn't been run.
-- **FCP comes after first draw** in every measured commit (192 ms vs 119 ms at HEAD). FCP is the browser's paint milestone, not the game's, so use `firstDraw` for when the game starts drawing.
+- **FCP comes after first draw** in every measured commit (197 ms vs 124 ms in 0.4.0). FCP is the browser's paint milestone, not the game's, so use `firstDraw` for when the game starts drawing.
 
 ## Reproduce it
 
