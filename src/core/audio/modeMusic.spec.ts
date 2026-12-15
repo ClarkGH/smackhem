@@ -5,11 +5,15 @@ import {
     beforeEach,
 } from 'vitest';
 import AudioSystem from './audioSystem';
+import { DAY_PHASE_CROSSFADE_SECONDS } from './modeAudio';
+import { DAY_STARTS_AT, NIGHT_STARTS_AT } from '../lighting/environment';
 import {
     BATTLE_MUSIC,
     FIELD_MUSIC,
     GAME_OVER_MUSIC,
     MUSIC_FADE_SECONDS,
+    NIGHT_FIELD_MUSIC,
+    SCENE_MUSIC,
     subscribeModeMusic,
 } from './modeMusic';
 import StubAudioService, { type StubPlaybackHandle } from '../../platforms/stub/stubAudioService';
@@ -45,9 +49,13 @@ describe('mode-driven music - scenario (stub platform)', () => {
         audio = new StubAudioService();
         const audioSystem = new AudioSystem(audio, scenario.eventBus);
         await audioSystem.preload(FIELD_MUSIC.soundId, 'music');
+        await audioSystem.preload(SCENE_MUSIC.soundId, 'music');
         await audioSystem.preload(BATTLE_MUSIC.soundId, 'music');
         await audioSystem.preload(GAME_OVER_MUSIC.soundId, 'music');
-        subscribeModeMusic(scenario.eventBus);
+        await audioSystem.preload(NIGHT_FIELD_MUSIC.soundId, 'music');
+        subscribeModeMusic(scenario.eventBus, scenario.gameState);
+        // Noon: a new game starts at midnight, with the night's music
+        scenario.gameState.timeOfDay = 0.5;
     });
 
     // New Game is the first entry in the start-up menu
@@ -72,17 +80,97 @@ describe('mode-driven music - scenario (stub platform)', () => {
         });
     });
 
-    it('keeps the same field music going through the instance and the 2D scene', () => {
+    it('keeps the same field music going through the instance', () => {
         startNewGame();
         press({ pause: true });
         expect(scenario.gameState.discrete.gameMode).toBe('instance_3d');
         press({ pause: true });
         scenario.tick(120);
-        scenario.enterScene();
-        scenario.tick();
 
+        expect(scenario.gameState.discrete.gameMode).toBe('world_3d');
         expect(voicesOf(FIELD_MUSIC.soundId)).toHaveLength(1);
         expect(voicesOf(FIELD_MUSIC.soundId)[0].isFinished()).toBe(false);
+    });
+
+    it('crossfades to the 2D scene\'s own music, and starts the field music over on leaving', () => {
+        startNewGame();
+        scenario.enterScene();
+        scenario.tick(2);
+
+        expect(scenario.gameState.discrete.gameMode).toBe('scene_2d');
+        expect(voicesOf(FIELD_MUSIC.soundId)[0].fadeOutSeconds).toBe(MUSIC_FADE_SECONDS);
+        expect(audio.playCalls.at(-1)).toEqual({
+            id: SCENE_MUSIC.soundId, category: 'music', loop: true, fadeInSeconds: MUSIC_FADE_SECONDS,
+        });
+
+        scenario.leaveScene();
+        scenario.tick(2);
+
+        expect(voicesOf(SCENE_MUSIC.soundId)).toHaveLength(1);
+        expect(voicesOf(SCENE_MUSIC.soundId)[0].stopped).toBe(true);
+        const field = voicesOf(FIELD_MUSIC.soundId);
+        expect(field).toHaveLength(2);
+        expect(field[1].isFinished()).toBe(false);
+    });
+
+    describe('at night', () => {
+        it('starts with the night music, and keeps it through the instance', () => {
+            scenario.gameState.timeOfDay = 0;
+            startNewGame();
+            press({ pause: true });
+            expect(scenario.gameState.discrete.gameMode).toBe('instance_3d');
+
+            expect(audio.playCalls).toEqual([{
+                id: NIGHT_FIELD_MUSIC.soundId, category: 'music', loop: true, fadeInSeconds: MUSIC_FADE_SECONDS,
+            }]);
+            expect(voicesOf(NIGHT_FIELD_MUSIC.soundId)[0].isFinished()).toBe(false);
+        });
+
+        it.each([
+            {
+                turn: 'dusk', at: NIGHT_STARTS_AT, from: FIELD_MUSIC, to: NIGHT_FIELD_MUSIC,
+            },
+            {
+                turn: 'dawn', at: DAY_STARTS_AT, from: NIGHT_FIELD_MUSIC, to: FIELD_MUSIC,
+            },
+        ])('crossfades once at $turn, as slowly as the ambience', ({ at, from, to }) => {
+            // About a second before the turn, so starting the game doesn't reach it
+            scenario.gameState.timeOfDay = at - 0.01;
+            startNewGame();
+            expect(voicesOf(from.soundId)).toHaveLength(1);
+            expect(voicesOf(to.soundId)).toHaveLength(0);
+
+            scenario.tick(120);
+
+            expect(voicesOf(from.soundId)[0].fadeOutSeconds).toBe(DAY_PHASE_CROSSFADE_SECONDS);
+            expect(voicesOf(to.soundId)).toHaveLength(1);
+            expect(voicesOf(to.soundId)[0].isFinished()).toBe(false);
+            expect(audio.playCalls.at(-1)?.fadeInSeconds).toBe(DAY_PHASE_CROSSFADE_SECONDS);
+        });
+
+        it('comes back to the night music after a fight', () => {
+            scenario.gameState.timeOfDay = 0;
+            startNewGame();
+            fight();
+            expect(voicesOf(BATTLE_MUSIC.soundId)).toHaveLength(1);
+
+            winFight(scenario);
+            scenario.tick(2);
+
+            expect(voicesOf(NIGHT_FIELD_MUSIC.soundId)).toHaveLength(2);
+            expect(voicesOf(FIELD_MUSIC.soundId)).toHaveLength(0);
+        });
+
+        it('leaves a fight\'s music alone if the phase turns during it', () => {
+            startNewGame();
+            fight();
+
+            scenario.eventBus.publish({ type: 'day_phase_changed', phase: 'night' });
+            scenario.tick(2);
+
+            expect(voicesOf(BATTLE_MUSIC.soundId)[0].isFinished()).toBe(false);
+            expect(voicesOf(NIGHT_FIELD_MUSIC.soundId)).toHaveLength(0);
+        });
     });
 
     it('keeps playing under the pause menu', () => {

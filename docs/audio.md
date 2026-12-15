@@ -30,9 +30,9 @@
 | [audio.ts](../src/services/audio.ts) | The interface: `AudioService`, `SoundHandle`, `PlaybackHandle`, `AudioCategory` |
 | [audioSystem.ts](../src/core/audio/audioSystem.ts) | Owns the loaded sounds and the voices. The only part of core that calls `AudioService` |
 | [modeAudio.ts](../src/core/audio/modeAudio.ts) | The ambient bed for the time of day, and the fight's start sound |
-| [modeMusic.ts](../src/core/audio/modeMusic.ts) | The music: one current track per mode |
+| [modeMusic.ts](../src/core/audio/modeMusic.ts) | The music: one current track, by mode and time of day |
 | [battleSounds.ts](../src/core/battle/battleSounds.ts) | A fight's sound effects, voiced from its log |
-| [environment.ts](../src/core/lighting/environment.ts) | `DayPhase` and `dayPhaseAt`, which the beds follow |
+| [environment.ts](../src/core/lighting/environment.ts) | `DayPhase` and `dayPhaseAt`, which the beds and the field music follow |
 | [webAudioService.ts](../src/platforms/web/audio/webAudioService.ts) | The web backend: Web Audio graph, buffered and streamed voices, fades |
 | [stubAudioService.ts](../src/platforms/stub/stubAudioService.ts) | The stub backend: records calls for specs |
 | [game.ts](../src/game.ts) | Preloads every sound, and subscribes modeAudio and modeMusic |
@@ -52,7 +52,7 @@ flowchart LR
 
     subgraph listeners["Listeners (core)"]
         ma["modeAudio<br/>beds + fight start"]
-        mm["modeMusic<br/>field / battle / game over"]
+        mm["modeMusic<br/>field (day, night) / scene / battle / game over"]
         bs["BattleSounds<br/>hit / defeated"]
         menu["MenuSystem<br/>ui_menu_select"]
     end
@@ -60,6 +60,7 @@ flowchart LR
     gmc --> ma
     dpc --> ma
     gmc --> mm
+    dpc --> mm
     log --> bs
     confirm --> menu
 
@@ -86,7 +87,8 @@ Audio needs to be playable, pauseable, streamable, and stopable. Original sound 
 | Sound ID | Category | Played by |
 |---|---|---|
 | `ambient_day`, `ambient_night` | ambient | [modeAudio](#ambience-and-the-day-phase), looping, by time of day |
-| `music_field`, `music_battle` | music | [modeMusic](#music), looping |
+| `music_field`, `music_field_night` | music | [modeMusic](#music), looping, by time of day |
+| `music_scene`, `music_battle` | music | modeMusic, looping |
 | `music_game_over` | music | modeMusic, once |
 | `sfx_battle_start` | sfx | modeAudio, as a fight starts. A stand-in until the battle intro owns the transition |
 | `sfx_hit`, `sfx_defeated` | sfx | [BattleSounds](#battle-sounds), from the fight's log |
@@ -282,9 +284,9 @@ Core systems only publish intent (Rule I-1). Two listeners turn `game_mode_chang
 | Mode | Ambient bed (modeAudio) | Music (modeMusic) |
 |---|---|---|
 | `main_menu` | fades out | silence |
-| `world_3d` | the bed for the time of day, fading in, or resumed if paused | field |
+| `world_3d` | the bed for the time of day, fading in, or resumed if paused | field, or its night version |
 | `instance_3d` | fades out | field, carries on |
-| `scene_2d` | pauses, resumed on return | field, carries on |
+| `scene_2d` | pauses, resumed on return | scene |
 | `battle_25djrpg` | `sfx_battle_start`, and the bed fades out | battle |
 | `game_over` | fades out | game over, plays once |
 
@@ -315,9 +317,10 @@ flowchart TD
 
 One current track at a time, from the `MODE_MUSIC` table. When the mode's track is a different `MusicTrack` from the current one, the old track fades out and the new one fades in, both over `MUSIC_FADE_SECONDS` (1s).
 
-- **The same track carries on.** The world, the instance and the 2D scene all point at the one `FIELD_MUSIC` object, so moving between them publishes nothing. Separate copies with the same sound ID would restart the music on every trip into the instance. Tracks are compared as objects, not by sound ID, so two modes can share a sound but play it differently (a `loop: false` version).
-- **A stopped track is forgotten**, so coming back to it starts it over: the field music after a fight.
-- **The current track isn't saved.** It's rebuilt from the mode on the first mode change, so a load must publish `game_mode_changed`, as quitting to the main menu does.
+- **The same track carries on.** The world and the instance both point at the one `FIELD_MUSIC` object, so moving between them publishes nothing. Separate copies with the same sound ID would restart the music on every trip into the instance. Tracks are compared as objects, not by sound ID, so two modes can share a sound but play it differently (a `loop: false` version).
+- **The field music has a night version.** `musicFor` swaps `FIELD_MUSIC` for `NIGHT_FIELD_MUSIC` at night, and every other track ignores the time. At dusk and dawn the two crossfade over `DAY_PHASE_CROSSFADE_SECONDS` (6s), in step with the beds. Like the beds, a mode change reads `gameState.timeOfDay` instead of remembering the last event.
+- **A stopped track is forgotten**, so coming back to it starts it over: the field music after a fight or the 2D scene.
+- **The current track isn't saved.** It's rebuilt from the mode and the time of day on the first mode change, so a load must publish `game_mode_changed`, as quitting to the main menu does.
 - The title screen is silent, and the game over music plays once.
 
 ### A fight, start to finish

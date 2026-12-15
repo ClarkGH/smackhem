@@ -7,6 +7,8 @@ import {
     BATTLE_MUSIC,
     FIELD_MUSIC,
     GAME_OVER_MUSIC,
+    NIGHT_FIELD_MUSIC,
+    SCENE_MUSIC,
     subscribeModeMusic,
 } from './core/audio/modeMusic';
 import { DEFEATED_SOUND, HIT_SOUND } from './core/battle/battleSounds';
@@ -76,6 +78,8 @@ export const createGame = async ({
     const preloads = await Promise.allSettled([
         ...Object.values(AMBIENT_BEDS).map((soundId) => audioSystem.preload(soundId, 'ambient')),
         audioSystem.preload(FIELD_MUSIC.soundId, 'music'),
+        audioSystem.preload(NIGHT_FIELD_MUSIC.soundId, 'music'),
+        audioSystem.preload(SCENE_MUSIC.soundId, 'music'),
         audioSystem.preload(BATTLE_MUSIC.soundId, 'music'),
         audioSystem.preload(GAME_OVER_MUSIC.soundId, 'music'),
         audioSystem.preload(BATTLE_START_SOUND, 'sfx'),
@@ -92,7 +96,7 @@ export const createGame = async ({
 
     // The ambience and the music start on New Game, when the mode changes to world_3d
     subscribeModeAudio(eventBus, gameState);
-    subscribeModeMusic(eventBus);
+    subscribeModeMusic(eventBus, gameState);
 
     // Chunks around the starting position, before the first frame
     const start = createCamera().position;

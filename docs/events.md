@@ -273,7 +273,7 @@ Every event is one member of the `GameEvent` union in [events.ts](../src/core/ev
 
 - `game_mode_changed { previousMode, currentMode }`: published by whatever switches the mode: the menu (New Game), the scene and instance systems, `BattleSystem`, and `GameLoop` (game over, quitting). Read the old mode before writing the new one (Pitfall 4). Audio's two mode listeners are in [audio.md](audio.md#mode-driven-audio).
 - `scene_2d_requested { sceneId }`: published by `Scene2DSystem.answer` on Yes at an entrance, and by the pause menu's Debug screen. `GameLoop` enters the scene on the flush.
-- `day_phase_changed { phase }`: published by `GameLoop` on the tick the time of day crosses into another `DayPhase` (day from 06:00 to 19:00, night otherwise). Only the world tick moves time, so it's only ever published in `world_3d`. modeAudio crossfades the beds on it ([audio.md](audio.md#ambience-and-the-day-phase)).
+- `day_phase_changed { phase }`: published by `GameLoop` on the tick the time of day crosses into another `DayPhase` (day from 06:00 to 19:00, night otherwise). Only the world tick moves time, so it's only ever published in `world_3d`. modeAudio crossfades the beds on it ([audio.md](audio.md#ambience-and-the-day-phase)), and modeMusic the field music ([audio.md](audio.md#music)).
 
 ### Audio Events
 

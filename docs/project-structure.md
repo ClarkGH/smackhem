@@ -104,7 +104,7 @@ src/
 │  │  ├─ audioSystem.spec.ts  # Tests for audio event handling (stub audio)
 │  │  ├─ modeAudio.ts         # Game mode and day phase changes -> ambience requests (day/night bed, fight start sound)
 │  │  ├─ modeAudio.spec.ts    # Scenario tests for mode-driven audio (stub platform)
-│  │  ├─ modeMusic.ts         # Game mode changes -> music requests, one current track, crossfaded
+│  │  ├─ modeMusic.ts         # Game mode and day phase changes -> music requests, one current track, crossfaded
 │  │  └─ modeMusic.spec.ts    # Scenario tests for mode-driven music (stub platform)
 │  ├─ battle/
 │  │  ├─ battle.ts            # Battle state types: combatants, phase, ready queue, log, commands. findCombatant
@@ -271,7 +271,9 @@ public/
    └─ audio/                  # Audio files, file name is the sound ID
       ├─ ambient_day.ogg      # snake_case, led by purpose. The day's bed, crossfaded with the night's
       ├─ ambient_night.ogg    # The night's bed
-      ├─ music_field.ogg      # Exploring: the world, the instance and the 2D scene
+      ├─ music_field.ogg      # Exploring by day: the world and the instance
+      ├─ music_field_night.ogg # Exploring by night, crossfaded with the day's
+      ├─ music_scene.ogg      # The 2D scene
       ├─ music_battle.ogg     # A fight
       ├─ music_game_over.ogg  # Game Over, plays once
       ├─ sfx_battle_start.ogg # A fight starting

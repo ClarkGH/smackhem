@@ -187,7 +187,7 @@ The lighting system supports a deterministic sun/moon cycle that rotates light d
 - Core tracks accumulated simulation time (fixed timestep)
 - Parameters are passed to renderer via optional service interface methods
 - Renderer implementation applies these values in shaders
-- The day phase (`dayPhaseAt`: day from 06:00 to 19:00, night otherwise) is announced as `day_phase_changed` for the ambient bed ([Audio](audio.md#ambience-and-the-day-phase)). It follows simulation time, so the Debug time-of-day override, which only changes what's drawn, doesn't switch it
+- The day phase (`dayPhaseAt`: day from 06:00 to 19:00, night otherwise) is announced as `day_phase_changed` for the ambient bed and the field music ([Audio](audio.md#ambience-and-the-day-phase)). It follows simulation time, so the Debug time-of-day override, which only changes what's drawn, doesn't switch them
 
 ### Physical Sun/Moon Rules
 

@@ -11,6 +11,7 @@ import { ChunkLoader } from './core/chunkLoader';
 import { createChunkStreamer, type ChunkUpdater } from './core/chunkStreamer';
 import { SETTINGS_STORAGE_KEY } from './core/settings/settings';
 import { AMBIENT_BEDS } from './core/audio/modeAudio';
+import { MODE_MUSIC, NIGHT_FIELD_MUSIC, SCENE_MUSIC } from './core/audio/modeMusic';
 import createStubPlatform, { createChunkUpdater } from './platforms/stub/stubBootstrap';
 import type StubInput from './platforms/stub/stubInput';
 import type StubClock from './platforms/stub/stubClock';
@@ -121,6 +122,18 @@ describe('createGame on the stub platform', () => {
 
         const loaded = loadSound.mock.calls.map(([soundId]) => soundId);
         expect(loaded).toEqual(expect.arrayContaining(Object.values(AMBIENT_BEDS)));
+    });
+
+    it('preloads every mode\'s music', async () => {
+        const loadSound = vi.spyOn(stub.audio, 'loadSound');
+
+        await boot();
+
+        const loaded = loadSound.mock.calls.map(([soundId]) => soundId);
+        const tracks = Object.values(MODE_MUSIC).flatMap((track) => (track ? [track.soundId] : []));
+        expect(loaded).toEqual(expect.arrayContaining(tracks));
+        expect(loaded).toContain(SCENE_MUSIC.soundId);
+        expect(loaded).toContain(NIGHT_FIELD_MUSIC.soundId);
     });
 
     it('applies saved settings on boot: volumes, render scale', async () => {
