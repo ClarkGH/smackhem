@@ -7,6 +7,12 @@ import type { SceneFacing } from './scene';
 // A union while scenes are hard-coded, so a typo is a compile error. Always <area>.<room> (scene spike, Naming).
 export type SceneId = 'debug_home.investigation_room';
 
+// Game-wide: any mode sets and reads them, so a flag set in a 2D zone can change a 3D NPC.
+// A union while content is hard-coded, so a typo is a compile error. <area>.<name>: flags belong to their area.
+export type FlagId = 'debug_home.has_key' | 'debug_home.unlocked';
+// Only true is stored: a cleared flag is deleted, so "not set" has one form and a save never holds false
+export type Flags = Partial<Record<FlagId, true>>;
+
 export interface InterpolatedState {
     cameraPosition: Vec3;
     cameraYaw: number;
@@ -36,6 +42,8 @@ export interface DiscreteState {
     sceneFacing: SceneFacing;
     // The scene you're in, null outside one. Set on entry. RenderSystem needs its ring; saves (M3) will need it too.
     sceneId: SceneId | null;
+    // Only through flags.ts, which keeps "only true is stored"
+    flags: Flags;
     isPaused: boolean;
     // From the instance starting to open until it has fully closed, a fight started inside it included.
     // The world's time, movement and look stop while it's set.
@@ -83,6 +91,7 @@ export const createGameState = (initialMode: GameMode = 'world_3d'): GameState =
         sceneTransitionDirection: 1,
         sceneFacing: 1,
         sceneId: null,
+        flags: {},
         isTransitioningPitch: false,
         targetPitch: 0,
         activeSpeech: null,

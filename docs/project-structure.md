@@ -76,6 +76,8 @@ src/
 │  ├─ debugView.spec.ts       # One view reused, sections kept while null, the chunk follows the camera
 │  ├─ events.ts               # Eventing pub/sub systems
 │  ├─ events.spec.ts          # Event bus: delivery order, a handler's events wait a flush, swapped queues deliver once
+│  ├─ flags.ts                # Game-wide flags: has, set, clear (only true is stored)
+│  ├─ flags.spec.ts           # Set, cleared means deleted, never false in a save
 │  ├─ gameLoop.ts             # Game loop logic
 │  ├─ gameState.ts            # Game State logic
 │  ├─ input.ts                # Player input logic
@@ -143,6 +145,7 @@ src/
 │  │  ├─ collision.spec.ts    # Walking diagonally into a corner stops outside the box, and can back away; low cubes are walked through (known bug)
 │  │  ├─ debugMenu.spec.ts    # Debug screen: wireframe, shadows, bias and time reach the renderer
 │  │  ├─ debugOverlay.spec.ts # F3 shows and hides the overlay, its sections by mode, the chunk loading in
+│  │  ├─ flags.spec.ts        # Flags start empty, survive mode changes, reset on New Game
 │  │  ├─ frameCap.spec.ts     # Catch-up after a stall is capped at a quarter second
 │  │  ├─ gameOver.spec.ts     # A lost fight goes to Game Over, keeps the enemy, only Return to Title leaves
 │  │  ├─ interaction.spec.ts  # NPC speech: facing, reach, opening, closing, the world waiting
