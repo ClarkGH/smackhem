@@ -45,9 +45,10 @@ export interface DiscreteState {
     instanceIsOpen: boolean;
     isTransitioningPitch: boolean;
     targetPitch: number;
-    // The NPC line on screen, null when nobody is talking. choice is null for a plain line.
-    // A plain line closes on Interact or Back. A choice closes when an option is picked, and Back picks No (see GameLoop).
-    activeSpeech: { npcId: string; line: string; choice: { options: readonly string[]; selected: number } | null } | null;
+    // The line on screen, null when nobody is talking. speakerId is an NPC id or a scene item id, like interactTarget.
+    // choice is null for a plain line, which closes on Interact or Back.
+    // A choice closes when an option is picked, and Back picks No (see GameLoop).
+    activeSpeech: { speakerId: string; line: string; choice: { options: readonly string[]; selected: number } | null } | null;
     battle: BattleState | null;
     defeatedNpcIds: string[];
     // HP carried between fights by enemies whose sheet keepsDamage (Deathgaze-style, battle.md).

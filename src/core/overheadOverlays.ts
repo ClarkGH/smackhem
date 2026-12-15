@@ -79,7 +79,7 @@ export default class OverheadOverlays {
                 this.choiceView.selected = choice.selected;
             }
             this.speechView.choice = choice ? this.choiceView : null;
-            speechVisible = this.projectOverHead(gameState, activeSpeech.npcId, this.speechView);
+            speechVisible = this.projectOverHead(gameState, activeSpeech.speakerId, this.speechView);
         }
         this.speech.update(speechVisible ? this.speechView : null);
 

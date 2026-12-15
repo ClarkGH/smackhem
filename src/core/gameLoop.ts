@@ -374,7 +374,7 @@ export class GameLoop {
         if (picked >= 0) {
             discreteState.activeSpeech = null;
             // Listeners decide what an answer means, e.g. BattleSystem.answer starts a hostile NPC's fight
-            this.eventBus.publish({ type: 'choice_made', npcId: speech.npcId, optionIndex: picked });
+            this.eventBus.publish({ type: 'choice_made', npcId: speech.speakerId, optionIndex: picked });
             return;
         }
 

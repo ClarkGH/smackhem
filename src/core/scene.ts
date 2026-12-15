@@ -1,9 +1,13 @@
-import type { GameMode, GameState, SceneId } from './gameState';
+import type {
+    DiscreteState, GameMode, GameState, SceneId,
+} from './gameState';
 import type { PlayerIntent } from '../services/input';
 import type { TypeSafeEventBus } from './events';
 import type { Settings } from './settings/settings';
-import type { Flags, Vec3 } from '../types/common';
-import { matchesFlags, type FlagMatch } from './flags';
+import type { FlagId, Flags, Vec3 } from '../types/common';
+import {
+    clearFlag, matchesFlags, setFlag, type FlagMatch,
+} from './flags';
 import { dx, wrapX } from './lane';
 
 // The 2D scene lives in a fixed logical space (units, not screen pixels). Lane units match it one to one.
@@ -28,10 +32,19 @@ export interface LaneBox {
     half: Vec3;
 }
 
+// What Interact does to an item while the state's match holds
+export interface SceneInteractableState extends FlagMatch {
+    line: string;
+    sets?: readonly FlagId[];
+    clears?: readonly FlagId[];
+}
+
+// A thing or a person: anyone who only talks is an item with lines
 export interface SceneInteractable {
     id: string;
     box: Readonly<LaneBox>;
     shownWhen?: Readonly<FlagMatch>; // missing means always. Hidden: not drawn, not solid, not targetable
+    states: readonly Readonly<SceneInteractableState>[]; // first match wins; the last is an empty match, so Interact always does something
 }
 
 export interface Scene {
@@ -54,10 +67,28 @@ export const INVESTIGATION_ROOM: Readonly<Scene> = {
             box: { center: { x: 1500, y: 12, z: 100 }, half: { x: 12, y: 12, z: 12 } },
             // Not only has_key: using the key clears it, and the key mustn't reappear
             shownWhen: { excludes: ['debug_home.has_key', 'debug_home.unlocked'] },
+            states: [{ line: 'Got the key', sets: ['debug_home.has_key'] }],
         },
         {
             id: 'debug_home.locked_door',
             box: { center: { x: 900, y: 48, z: 20 }, half: { x: 24, y: 48, z: 20 } },
+            states: [
+                { requires: ['debug_home.unlocked'], line: 'It\'s open' }, // the exit replaces this in 1.7
+                {
+                    requires: ['debug_home.has_key'], line: 'It opens', sets: ['debug_home.unlocked'], clears: ['debug_home.has_key'],
+                },
+                { line: 'It\'s locked' },
+            ],
+        },
+        {
+            // On the seam, opposite the spawn: you reach them walking either way
+            id: 'debug_home.resident',
+            box: { center: { x: 0, y: 24, z: 70 }, half: { x: 16, y: 24, z: 8 } },
+            states: [
+                { requires: ['debug_home.unlocked'], line: 'PLACEHOLDER: the door is open' },
+                { requires: ['debug_home.has_key'], line: 'PLACEHOLDER: you have the key' },
+                { line: 'PLACEHOLDER: hello' },
+            ],
         },
     ],
 };
@@ -71,6 +102,18 @@ export const SCENES: Readonly<Record<SceneId, Readonly<Scene>>> = {
 export const isShown = (item: Readonly<SceneInteractable>, flags: Readonly<Flags>): boolean => (
     item.shownWhen === undefined || matchesFlags(flags, item.shownWhen)
 );
+
+// The first state whose match holds, or null when none does
+export const findSceneState = (
+    item: Readonly<SceneInteractable>,
+    flags: Readonly<Flags>,
+): Readonly<SceneInteractableState> | null => {
+    const { states } = item;
+    for (let i = 0; i < states.length; i += 1) {
+        if (matchesFlags(flags, states[i])) return states[i];
+    }
+    return null;
+};
 
 // Your box around scenePosition: x and z are its middle, the feet its bottom.
 // Placeholder: follows the sprite size, which isn't settled; z is how close you can stand in front of things.
@@ -201,6 +244,22 @@ export class Scene2DSystem {
         if (!sceneId) return;
         const target = findSceneTarget(interpolatedState.scenePosition, discreteState.sceneFacing, SCENES[sceneId], discreteState.flags);
         discreteState.interactTarget = target ? target.id : null;
+        if (intent.interact && target) this.interact(discreteState, target);
+    }
+
+    // Runs the item's matching state. Effects land on the press, as the bubble opens, so the key vanishes behind its own line
+    private interact(discreteState: DiscreteState, item: Readonly<SceneInteractable>): void {
+        const { flags } = discreteState;
+        const state = findSceneState(item, flags);
+        if (!state) return;
+        const { line, sets, clears } = state;
+        if (clears) {
+            for (let i = 0; i < clears.length; i += 1) clearFlag(flags, clears[i]);
+        }
+        if (sets) {
+            for (let i = 0; i < sets.length; i += 1) setFlag(flags, sets[i]);
+        }
+        discreteState.activeSpeech = { speakerId: item.id, line, choice: null };
     }
 
     // Along the ring and into depth, then facing

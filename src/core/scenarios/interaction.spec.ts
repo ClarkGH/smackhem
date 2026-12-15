@@ -24,7 +24,7 @@ describe('NPC speech - scenario (stub platform)', () => {
 
         press({ interact: true });
 
-        expect(gameState.discrete.activeSpeech).toMatchObject({ npcId: 'ahead', line: LINE });
+        expect(gameState.discrete.activeSpeech).toMatchObject({ speakerId: 'ahead', line: LINE });
         expect(speech.lastView?.text).toBe(LINE);
         // Dead ahead, so centered across
         expect(speech.lastView?.x).toBeCloseTo(0.5, 3);
@@ -142,7 +142,7 @@ describe('NPC speech - scenario (stub platform)', () => {
         big.press({ interact: true });
         small.press({ interact: true });
 
-        expect(big.gameState.discrete.activeSpeech?.npcId).toBe('big');
+        expect(big.gameState.discrete.activeSpeech?.speakerId).toBe('big');
         expect(small.gameState.discrete.activeSpeech).toBeNull();
     });
 
@@ -152,7 +152,7 @@ describe('NPC speech - scenario (stub platform)', () => {
 
         press({ interact: true });
 
-        expect(gameState.discrete.activeSpeech?.npcId).toBe('big');
+        expect(gameState.discrete.activeSpeech?.speakerId).toBe('big');
     });
 
     it('talks to the nearer of two NPCs', () => {
@@ -160,7 +160,7 @@ describe('NPC speech - scenario (stub platform)', () => {
 
         press({ interact: true });
 
-        expect(gameState.discrete.activeSpeech?.npcId).toBe('nearer');
+        expect(gameState.discrete.activeSpeech?.speakerId).toBe('nearer');
     });
 
     it('hides over the pause menu, and is still open on resume', () => {
@@ -209,7 +209,7 @@ describe('NPC speech in the instance - scenario (stub platform)', () => {
 
         scenario.press({ interact: true });
 
-        expect(scenario.gameState.discrete.activeSpeech?.npcId).toBe('beside');
+        expect(scenario.gameState.discrete.activeSpeech?.speakerId).toBe('beside');
         expect(scenario.speech.lastView?.text).toBe(LINE);
     });
 
@@ -235,7 +235,7 @@ describe('NPC speech in the instance - scenario (stub platform)', () => {
 
         scenario.press({ interact: true });
 
-        expect(scenario.gameState.discrete.activeSpeech?.npcId).toBe('behind');
+        expect(scenario.gameState.discrete.activeSpeech?.speakerId).toBe('behind');
         expect(scenario.speech.lastView).toBeNull();
     });
 });
@@ -302,7 +302,7 @@ describe('interact prompt - scenario (stub platform)', () => {
         press({ interact: true });
 
         expect(shown).toBe('nearer');
-        expect(gameState.discrete.activeSpeech?.npcId).toBe(shown);
+        expect(gameState.discrete.activeSpeech?.speakerId).toBe(shown);
     });
 
     it('shows over the circle\'s target in the instance', () => {

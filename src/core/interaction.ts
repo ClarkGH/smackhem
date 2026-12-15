@@ -85,7 +85,7 @@ export default class InteractionSystem {
         if (intent.interact && npc) {
             // A hostile NPC's line ends in a question, opening on Yes
             const choice = npc.encounterId !== undefined ? { options: ENCOUNTER_OPTIONS, selected: 0 } : null;
-            gameState.discrete.activeSpeech = { npcId: npc.id, line: npc.line, choice };
+            gameState.discrete.activeSpeech = { speakerId: npc.id, line: npc.line, choice };
         }
     }
 

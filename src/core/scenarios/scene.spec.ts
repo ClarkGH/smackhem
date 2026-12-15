@@ -8,11 +8,12 @@ import { createScenario, type Scenario } from '../../testing/scenario';
 import { createDebugSettings } from '../settings/debugSettings';
 import {
     INVESTIGATION_ROOM, SCENES, SCENE_DEPTH_SPEED, SCENE_ORDER_PLAYER, SCENE_PLAYER_HALF, SCENE_SPEED, SCENE_SPRITE_SIZE,
-    SCENE_WIDTH_PX, SCENE_REACH, SCENE_LANE_TOLERANCE, blockedAt, fillDrawOrder, findSceneTarget, isShown, type Scene,
+    SCENE_WIDTH_PX, SCENE_REACH, SCENE_LANE_TOLERANCE, blockedAt, fillDrawOrder, findSceneState, findSceneTarget, isShown,
+    type Scene, type SceneInteractable,
 } from '../scene';
 import { SCENE_MARKER_SPACING } from '../lighting/renderSystem';
 import { dx, wrapX } from '../lane';
-import { clearFlag, setFlag } from '../flags';
+import { clearFlag, hasFlag, setFlag } from '../flags';
 import type { Flags } from '../../types/common';
 
 const { ring, depth, spawn } = INVESTIGATION_ROOM;
@@ -260,6 +261,18 @@ describe('Every scene', () => {
             });
         });
     });
+
+    // Otherwise some mix of flags leaves Interact doing nothing, with no error
+    it('ends every interactable\'s states in an empty match', () => {
+        Object.values(SCENES).forEach((scene) => {
+            scene.interactables.forEach(({ states }) => {
+                const last = states[states.length - 1];
+                expect(last).toBeDefined();
+                expect(last.requires ?? []).toEqual([]);
+                expect(last.excludes ?? []).toEqual([]);
+            });
+        });
+    });
 });
 
 describe('The investigation room', () => {
@@ -298,9 +311,75 @@ describe('The investigation room', () => {
     });
 });
 
+describe('findSceneState', () => {
+    const itemWith = (...states: SceneInteractable['states']): SceneInteractable => ({
+        id: 'state.item', box: { center: { x: 0, y: 10, z: 100 }, half: { x: 10, y: 10, z: 10 } }, states,
+    });
+    const needsKey = { requires: ['debug_home.has_key'], line: 'needs the key' } as const;
+    const fallback = { line: 'fallback' };
+
+    it('picks the first state that matches, even when a later one does too', () => {
+        const item = itemWith(needsKey, fallback);
+
+        expect(findSceneState(item, { 'debug_home.has_key': true })).toBe(needsKey);
+    });
+
+    it('falls through states that don\'t match', () => {
+        const item = itemWith(needsKey, fallback);
+
+        expect(findSceneState(item, {})).toBe(fallback);
+    });
+
+    it('is null when nothing matches', () => {
+        expect(findSceneState(itemWith(needsKey), {})).toBeNull();
+    });
+});
+
+// By what a state does, never by its line: the lines are placeholders
+describe('The investigation room\'s states', () => {
+    const itemCalled = (id: string): SceneInteractable => INVESTIGATION_ROOM.interactables.find((item) => item.id === id)!;
+
+    it('gives you the key', () => {
+        expect(findSceneState(itemCalled('debug_home.key'), {})?.sets).toEqual(['debug_home.has_key']);
+    });
+
+    it('keeps the door locked without the key, opens it with the key, which is used up, then leaves it open', () => {
+        const door = itemCalled('debug_home.locked_door');
+
+        const locked = findSceneState(door, {});
+        expect(locked).not.toBeNull();
+        expect(locked?.sets).toBeUndefined();
+
+        const opening = findSceneState(door, { 'debug_home.has_key': true });
+        expect(opening?.sets).toEqual(['debug_home.unlocked']);
+        expect(opening?.clears).toEqual(['debug_home.has_key']);
+
+        const open = findSceneState(door, { 'debug_home.unlocked': true });
+        expect(open).not.toBeNull();
+        expect(open).not.toBe(locked);
+        expect(open?.sets).toBeUndefined();
+    });
+
+    it('has the resident say something different before the key, with it, and once the door is open, changing nothing', () => {
+        const resident = itemCalled('debug_home.resident');
+        const said = [
+            findSceneState(resident, {}),
+            findSceneState(resident, { 'debug_home.has_key': true }),
+            findSceneState(resident, { 'debug_home.unlocked': true }),
+        ];
+
+        expect(said).not.toContain(null);
+        expect(new Set(said).size).toBe(3);
+        said.forEach((state) => {
+            expect(state?.sets).toBeUndefined();
+            expect(state?.clears).toBeUndefined();
+        });
+    });
+});
+
 describe('fillDrawOrder', () => {
     const standingAt = (id: string, z: number) => ({
-        id, box: { center: { x: 1200, y: 10, z }, half: { x: 10, y: 10, z: 10 } },
+        id, box: { center: { x: 1200, y: 10, z }, half: { x: 10, y: 10, z: 10 } }, states: [],
     });
     // Out of z order on purpose, and one hidden until has_key
     const scene: Scene = {
@@ -354,11 +433,12 @@ describe('blockedAt', () => {
     const scene: Scene = {
         ...INVESTIGATION_ROOM,
         interactables: [
-            { id: 'blocked_at.post', box: { center: post, half } },
+            { id: 'blocked_at.post', box: { center: post, half }, states: [] },
             {
                 id: 'blocked_at.hidden',
                 box: { center: { x: 1200, y: 10, z: 100 }, half },
                 shownWhen: { requires: ['debug_home.has_key'] },
+                states: [],
             },
         ],
     };
@@ -460,7 +540,7 @@ describe('Bumping into things - scenario (stub platform)', () => {
 
 describe('findSceneTarget', () => {
     const half = { x: 10, y: 10, z: 10 };
-    const box = (id: string, x: number) => ({ id, box: { center: { x, y: 10, z: 100 }, half } });
+    const box = (id: string, x: number) => ({ id, box: { center: { x, y: 10, z: 100 }, half }, states: [] });
     const sceneWith = (...interactables: Scene['interactables']): Scene => ({ ...INVESTIGATION_ROOM, interactables });
     const one = sceneWith(box('target.one', 1200));
     const at = (x: number, z = 100) => ({ x, y: 0, z });
@@ -572,5 +652,128 @@ describe('Targeting - scenario (stub platform)', () => {
         scenario.tick();
 
         expect(scenario.gameState.discrete.interactTarget).toBeNull();
+    });
+});
+
+// Lines are compared with the room's data, never spelled out: they're placeholders
+describe('Interacting - scenario (stub platform)', () => {
+    const itemCalled = (id: string): SceneInteractable => INVESTIGATION_ROOM.interactables.find((item) => item.id === id)!;
+    const key = itemCalled('debug_home.key');
+    const door = itemCalled('debug_home.locked_door');
+    const resident = itemCalled('debug_home.resident');
+    let scenario: Scenario;
+
+    beforeEach(() => {
+        scenario = createScenario({ debugSettings: createDebugSettings() });
+        scenario.enterScene();
+        scenario.tick(120);
+    });
+
+    // Up against its left side, facing it
+    const standBeside = ({ box: { center, half } }: SceneInteractable): void => {
+        const { discrete, interpolated } = scenario.gameState;
+        interpolated.scenePosition.x = wrapX(center.x - half.x - SCENE_PLAYER_HALF.x, ring);
+        interpolated.scenePosition.z = center.z;
+        discrete.sceneFacing = 1;
+        scenario.tick();
+    };
+
+    // Interacts, reads what was said, and closes the bubble
+    const talkTo = (item: SceneInteractable): string | undefined => {
+        standBeside(item);
+        scenario.press({ interact: true });
+        const line = scenario.gameState.discrete.activeSpeech?.line;
+        scenario.press({ interact: true });
+        return line;
+    };
+
+    it('picks up the key: the flag is set and the key is gone, with its bubble where it was', () => {
+        const { discrete } = scenario.gameState;
+        standBeside(key);
+
+        scenario.press({ interact: true });
+
+        expect(discrete.activeSpeech).toEqual({ speakerId: key.id, line: key.states[0].line, choice: null });
+        expect(hasFlag(discrete.flags, 'debug_home.has_key')).toBe(true);
+        expect(isShown(key, discrete.flags)).toBe(false);
+        // Drawn, not only set: a hidden item still has a place for its bubble, just right of the middle
+        expect(scenario.speech.lastView?.text).toBe(key.states[0].line);
+        expect(scenario.speech.lastView?.x).toBeCloseTo((SCENE_WIDTH_PX / 2 + key.box.half.x + SCENE_PLAYER_HALF.x) / SCENE_WIDTH_PX);
+    });
+
+    it('does nothing on Interact with nothing in reach', () => {
+        const { discrete } = scenario.gameState;
+        expect(discrete.interactTarget).toBeNull();
+
+        scenario.press({ interact: true });
+
+        expect(discrete.activeSpeech).toBeNull();
+        expect(discrete.flags).toEqual({});
+    });
+
+    it('solves the puzzle: a locked door, the key, the door opens and uses it up, then stays open', () => {
+        const { flags } = scenario.gameState.discrete;
+        const [open, opening, locked] = door.states;
+
+        expect(talkTo(door)).toBe(locked.line);
+        expect(flags).toEqual({});
+
+        talkTo(key);
+        expect(flags).toEqual({ 'debug_home.has_key': true });
+
+        expect(talkTo(door)).toBe(opening.line);
+        expect(flags).toEqual({ 'debug_home.unlocked': true });
+
+        expect(talkTo(door)).toBe(open.line);
+        expect(flags).toEqual({ 'debug_home.unlocked': true });
+    });
+
+    it('has the resident say something new as the puzzle goes on', () => {
+        const [afterDoor, withKey, hello] = resident.states;
+
+        expect(talkTo(resident)).toBe(hello.line);
+        talkTo(key);
+        expect(talkTo(resident)).toBe(withKey.line);
+        talkTo(door);
+        expect(talkTo(resident)).toBe(afterDoor.line);
+    });
+
+    it('holds you still while the bubble is open', () => {
+        const { discrete, interpolated } = scenario.gameState;
+        standBeside(resident);
+        scenario.press({ interact: true });
+        expect(discrete.activeSpeech).not.toBeNull();
+        const before = { ...interpolated.scenePosition };
+
+        scenario.input.setIntent({ move: { x: -1, y: -1 } });
+        scenario.tick(10);
+
+        expect(interpolated.scenePosition).toEqual(before);
+    });
+
+    it('closes on Interact without opening again', () => {
+        const { discrete } = scenario.gameState;
+        standBeside(resident);
+        scenario.press({ interact: true });
+        expect(discrete.activeSpeech).not.toBeNull();
+
+        scenario.press({ interact: true });
+        // A few more, so a press left over from closing would show
+        scenario.tick(5);
+
+        expect(discrete.activeSpeech).toBeNull();
+    });
+
+    it('closes on Back without leaving the scene', () => {
+        const { discrete } = scenario.gameState;
+        standBeside(resident);
+        scenario.press({ interact: true });
+        expect(discrete.activeSpeech).not.toBeNull();
+
+        scenario.press({ back: true });
+        scenario.tick(5);
+
+        expect(discrete.activeSpeech).toBeNull();
+        expect(discrete.gameMode).toBe('scene_2d');
     });
 });

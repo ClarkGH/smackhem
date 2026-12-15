@@ -383,7 +383,7 @@ describe('Drawing the scene - scenario (stub platform)', () => {
             rooms['debug_home.investigation_room'] = {
                 ...room,
                 interactables: [{
-                    id: 'seam_test.box', box: { center: { x: 30, y: 12, z: 100 }, half: { x: 12, y: 12, z: 12 } },
+                    id: 'seam_test.box', box: { center: { x: 30, y: 12, z: 100 }, half: { x: 12, y: 12, z: 12 } }, states: [],
                 }],
             };
             try {
