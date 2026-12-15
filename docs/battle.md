@@ -45,7 +45,7 @@ From asking for a fight to leaving it. The sections below explain each step.
 ```mermaid
 flowchart LR
     Y[Talk: Yes] -- choice_made --> AN[BattleSystem.answer]
-    T[Step into touch NPC] -- checkContact --> TO[BattleSystem.touched]
+    T[Step into touch NPC] -- InteractionSystem.update --> TO[BattleSystem.touched]
     AN --> RF{requestFight:<br/>NPC visible,<br/>known encounterId}
     TO --> RF
     RF -- no --> X[no fight]

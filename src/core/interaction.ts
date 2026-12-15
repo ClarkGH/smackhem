@@ -30,7 +30,7 @@ const flatDistanceToBox = (point: Vec3, box: AABB): number => {
 };
 
 // Whoever is doing the talking: the first-person camera in the world, the circle in the instance.
-// Only GameLoop knows which. facing is a yaw, or null to reach all the way round.
+// Each mode's system passes its own. facing is a yaw, or null to reach all the way round.
 export interface Interactor {
     position: Vec3;
     facing: number | null;
@@ -50,18 +50,17 @@ export default class InteractionSystem {
     // not on standing there: after running away you're still against it, and that mustn't start it again
     private touchingId: string | null = null;
 
-    constructor(private world: World) {}
+    // onTouched is a direct call, not an event: an event would start the fight a tick later
+    constructor(private world: World, private onTouched: (npcId: string) => void) {}
 
     // A new run hasn't touched anyone yet
     public reset(): void {
         this.touchingId = null;
     }
 
-    /**
-     * Every exploring tick with no conversation open, after the interactor has moved: the id of a touch NPC
-     * (startsFightOn 'touch') it has just come into contact with, or null. Only the step in counts.
-     */
-    public findNewContact(interactor: Interactor): string | null {
+    // The id of a touch NPC (startsFightOn 'touch') the interactor has just come into contact with, or null.
+    // Only the step in counts.
+    private findNewContact(interactor: Readonly<Interactor>): string | null {
         const npcs = this.world.getVisibleNpcs();
         let touching: string | null = null;
         for (let i = 0; i < npcs.length && touching === null; i += 1) {
@@ -75,10 +74,10 @@ export default class InteractionSystem {
     }
 
     /**
-     * Every tick with no conversation open (GameLoop closes conversations itself).
-     * The target is what the prompt shows and what Interact reaches, so the two can't disagree.
+     * Every exploring tick with no conversation open (GameLoop closes conversations itself), after the interactor
+     * has moved. The target is what the prompt shows and what Interact reaches, so the two can't disagree.
      */
-    public update(gameState: GameState, intent: PlayerIntent, interactor: Interactor): void {
+    public update(gameState: GameState, intent: Readonly<PlayerIntent>, interactor: Readonly<Interactor>): void {
         const npc = this.findTarget(this.world.getVisibleNpcs(), interactor);
         gameState.discrete.interactTarget = npc ? npc.id : null;
 
@@ -86,13 +85,18 @@ export default class InteractionSystem {
             // A hostile NPC's line ends in a question, opening on Yes
             const choice = npc.encounterId !== undefined ? { options: ENCOUNTER_OPTIONS, selected: 0 } : null;
             gameState.discrete.activeSpeech = { speakerId: npc.id, line: npc.line, choice };
+            // The conversation wins over a touch on the same tick
+            return;
         }
+
+        const touched = this.findNewContact(interactor);
+        if (touched) this.onTouched(touched);
     }
 
     // The nearest candidate in reach, and in front when the interactor has a facing.
     // Reach and nearness go by the candidate's edge, so a big one is reachable from where it looks reachable.
     // Generic, so each kind of interactable gets back its own type.
-    private findTarget<T extends Interactable>(candidates: readonly T[], interactor: Interactor): T | null {
+    private findTarget<T extends Interactable>(candidates: readonly T[], interactor: Readonly<Interactor>): T | null {
         const forward = interactor.facing === null ? null : flatForwardInto(interactor.facing, this.forward);
         let nearest: T | null = null;
         let nearestEdge = INTERACT_RANGE;

@@ -16,6 +16,8 @@ import {
     resolveCollision,
     type CollisionContext,
 } from './collision';
+import type InteractionSystem from './interaction';
+import type { Interactor } from './interaction';
 import { World } from './world';
 import type { Settings } from './settings/settings';
 
@@ -34,6 +36,9 @@ export default class Instance3DSystem {
 
     private readonly proposedMovement: Vec3 = { x: 0, y: 0, z: 0 };
 
+    // The circle has no facing, so it reaches all the way round
+    private readonly circleInteractor: Interactor = { position: { x: 0, y: 0, z: 0 }, facing: null };
+
     constructor(
         // Parameter properties: each becomes a private field, e.g. this.world
         // TODO: declare the fields explicitly, as GameLoop does, in a later refactor
@@ -42,6 +47,7 @@ export default class Instance3DSystem {
         private camera: Camera,
         private eventBus: TypeSafeEventBus,
         private settings: Settings,
+        private interactionSystem: InteractionSystem,
     ) {}
 
     private isInstanceTransitionPositionBlocked(position: Vec3): boolean {
@@ -227,6 +233,12 @@ export default class Instance3DSystem {
                 interpolatedState.instanceCharacterPosition.x += resolvedMovement.x;
                 interpolatedState.instanceCharacterPosition.z += resolvedMovement.z;
             }
+
+            const { circleInteractor } = this;
+            circleInteractor.position.x = interpolatedState.instanceCharacterPosition.x;
+            circleInteractor.position.y = interpolatedState.instanceCharacterPosition.y;
+            circleInteractor.position.z = interpolatedState.instanceCharacterPosition.z;
+            this.interactionSystem.update(gameState, intent, circleInteractor);
         }
     }
 

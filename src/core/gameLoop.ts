@@ -37,7 +37,7 @@ import { battleCameraInto } from './battle/battleField';
 import EnvironmentSystem from './lighting/environment';
 import World3DSystem, { type LookDelta } from './world3D';
 import RenderSystem from './lighting/renderSystem';
-import InteractionSystem, { type Interactor } from './interaction';
+import InteractionSystem from './interaction';
 import OverheadOverlays from './overheadOverlays';
 import BattleSystem from './battle/battleSystem';
 import DebugViewBuilder from './debugView';
@@ -180,9 +180,6 @@ export class GameLoop {
     // Filled in place every tick, in every mode (M-1)
     private readonly tickLook: LookDelta = { yaw: 0, pitch: 0 };
 
-    // The circle in the instance. The world's is World3DSystem's. See interaction.ts
-    private readonly instanceInteractor: Interactor = { position: { x: 0, y: 0, z: 0 }, facing: null };
-
     // The speech bubble and interact prompt over NPCs' heads
     private overheadOverlays: OverheadOverlays;
 
@@ -220,11 +217,25 @@ export class GameLoop {
         // Core objects
         this.camera = createCamera();
         this.collisionContext = createCollisionContext();
-        this.instance3DSystem = new Instance3DSystem(this.collisionContext, this.world, this.camera, this.eventBus, this.settings);
         this.environmentSystem = new EnvironmentSystem();
-        this.interactionSystem = new InteractionSystem(this.world);
         this.battleSystem = new BattleSystem(this.eventBus, this.world, this.settings, this.debugOrDefaults.battleLayout);
-        this.world3DSystem = new World3DSystem(this.camera, this.world, this.collisionContext, this.eventBus);
+        // One for both modes, so an NPC touched in one isn't newly touched in the other
+        this.interactionSystem = new InteractionSystem(this.world, (npcId) => this.battleSystem.touched(npcId));
+        this.instance3DSystem = new Instance3DSystem(
+            this.collisionContext,
+            this.world,
+            this.camera,
+            this.eventBus,
+            this.settings,
+            this.interactionSystem,
+        );
+        this.world3DSystem = new World3DSystem(
+            this.camera,
+            this.world,
+            this.collisionContext,
+            this.eventBus,
+            this.interactionSystem,
+        );
 
         this.world3DSystem.syncCamera(this.gameState);
         this.snapshotCamera();
@@ -262,7 +273,6 @@ export class GameLoop {
 
     private updateSimulation(dt: number, intent: PlayerIntent): void {
         const discreteState = this.gameState.discrete;
-        const interpolatedState = this.gameState.interpolated;
 
         // Mouse look is a distance, used up by the first tick in any mode so it can't pile up in menus.
         // Stick look is a rate, applied every tick. Each device has its own sensitivity and invert.
@@ -320,32 +330,10 @@ export class GameLoop {
 
         if (discreteState.gameMode === 'scene_2d') return;
 
-        // The circle talks once the instance is fully open, reaching all the way round (it has no facing)
-        if (startedInMode === 'instance_3d' && discreteState.instanceIsActive && !discreteState.instanceIsTransitioning) {
-            const circle = interpolatedState.instanceCharacterPosition;
-            const interactor = this.instanceInteractor;
-            interactor.position.x = circle.x;
-            interactor.position.y = circle.y;
-            interactor.position.z = circle.z;
-            this.interactionSystem.update(this.gameState, intent, interactor);
-            this.checkContact(interactor);
-        }
-
         if (discreteState.gameMode === 'instance_3d' || discreteState.instanceIsOpen) return;
 
         this.world3DSystem.update(dt, this.gameState, intent, look);
-        if (startedInMode === 'world_3d') {
-            const { interactor } = this.world3DSystem;
-            this.interactionSystem.update(this.gameState, intent, interactor);
-            this.checkContact(interactor);
-        }
-    }
-
-    // Stepping into a touch NPC starts its fight. Not if this tick's Interact just opened a conversation instead.
-    private checkContact(interactor: Readonly<Interactor>): void {
-        if (this.gameState.discrete.activeSpeech) return;
-        const touched = this.interactionSystem.findNewContact(interactor);
-        if (touched) this.battleSystem.touched(touched);
+        if (startedInMode === 'world_3d') this.world3DSystem.interact(this.gameState, intent);
     }
 
     /**

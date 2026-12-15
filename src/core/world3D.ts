@@ -9,6 +9,7 @@ import {
 import { resolveCollision, type CollisionContext } from './collision';
 import type { TypeSafeEventBus } from './events';
 import type { GameState } from './gameState';
+import type InteractionSystem from './interaction';
 import type { Interactor } from './interaction';
 import type { World } from './world';
 import { DAY_LENGTH_SECONDS, dayPhaseAt } from './lighting/environment';
@@ -25,8 +26,8 @@ export interface LookDelta {
 }
 
 /**
- * Walking the 3D world: the day clock, look, movement and collision.
- * GameLoop calls update only on ticks the world owns: not paused, fighting, talking, in the scene or the instance.
+ * Walking the 3D world: the day clock, look, movement and collision, then who the player talks to or touches.
+ * GameLoop calls it only on ticks the world owns: not paused, fighting, talking, in the scene or the instance.
  */
 export default class World3DSystem {
     private readonly camera: Camera;
@@ -46,11 +47,20 @@ export default class World3DSystem {
 
     private readonly playerInteractor: Interactor = { position: { x: 0, y: 0, z: 0 }, facing: 0 };
 
-    constructor(camera: Camera, world: World, collisionContext: CollisionContext, eventBus: TypeSafeEventBus) {
+    private readonly interactionSystem: InteractionSystem;
+
+    constructor(
+        camera: Camera,
+        world: World,
+        collisionContext: CollisionContext,
+        eventBus: TypeSafeEventBus,
+        interactionSystem: InteractionSystem,
+    ) {
         this.camera = camera;
         this.world = world;
         this.collisionContext = collisionContext;
         this.eventBus = eventBus;
+        this.interactionSystem = interactionSystem;
     }
 
     // Camera from state. GameLoop calls it in world_3d before the instance check, so it runs through
@@ -108,16 +118,16 @@ export default class World3DSystem {
             interpolated.cameraPosition.y = camera.position.y;
             interpolated.cameraPosition.z = camera.position.z;
         }
+    }
 
-        const { playerInteractor } = this;
+    // Talking and touching, after update has moved the player. Apart from update because GameLoop skips it on a tick
+    // that began in another mode: the press that left the scene mustn't also talk to an NPC.
+    public interact(gameState: GameState, intent: Readonly<PlayerIntent>): void {
+        const { camera, playerInteractor } = this;
         playerInteractor.position.x = camera.position.x;
         playerInteractor.position.y = camera.position.y;
         playerInteractor.position.z = camera.position.z;
         playerInteractor.facing = camera.yaw;
-    }
-
-    // Where the player stands and faces, for GameLoop's interaction and touch checks. Set by every update.
-    public get interactor(): Readonly<Interactor> {
-        return this.playerInteractor;
+        this.interactionSystem.update(gameState, intent, playerInteractor);
     }
 }

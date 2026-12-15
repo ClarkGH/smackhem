@@ -284,7 +284,14 @@ The instance system manages the 2D mode where party members, NPCs, and enemies a
 Instances take what they need in from the coordinator and play the music asked. Currently we're exposing public methods in a few places for the gameLoop to call and feed in args. This is subject to change as patterns in the architecture emerge.
 
 ```typescript
-const instance3DSystem = new Instance3DSystem(this.collisionContext, this.world, this.camera, this.eventBus);
+const instance3DSystem = new Instance3DSystem(
+    this.collisionContext,
+    this.world,
+    this.camera,
+    this.eventBus,
+    this.settings,
+    this.interactionSystem,
+);
 ```
 
 ### Instance Transition
@@ -402,7 +409,7 @@ This is console-friendly and debuggable.
   - **What happens:** each kind decides that itself. For an NPC, it opens its line.
   - **Typing:** `findTarget` is generic, so each kind gets its own type back and nothing has to cast.
 - **The interactor:**
-  - **Who:** whoever does the reaching (`Interactor { position, facing }`). `GameLoop` picks it: the camera in `world_3d` (with its yaw), and the circle in `instance_3d` once the instance is fully open (`facing: null`, so it reaches all the way round).
+  - **Who:** whoever does the reaching (`Interactor { position, facing }`). Each mode's system passes its own: the camera in `world_3d` (with its yaw), and the circle in `instance_3d` once the instance is fully open (`facing: null`, so it reaches all the way round).
   - **Ticks:** it only runs if the tick *started* in that mode, so a press that changes mode (leaving the 2D scene) can't also interact.
 - **The target:**
   - **Picking it:** every tick, the target is the nearest interactable within `INTERACT_RANGE` (2 units across the floor), and in front (within 45°) when the interactor has a facing.

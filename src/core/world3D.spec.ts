@@ -4,6 +4,7 @@ import { createCamera, PLAYER_RADIUS } from './camera';
 import { createCollisionContext } from './collision';
 import { TypeSafeEventBus, type GameEvent } from './events';
 import { createGameState } from './gameState';
+import InteractionSystem from './interaction';
 import { World } from './world';
 import { ChunkLoader } from './chunkLoader';
 import { DAY_STARTS_AT } from './lighting/environment';
@@ -21,7 +22,7 @@ const setup = () => {
     const camera = createCamera();
     const world = new World();
     const eventBus = new TypeSafeEventBus();
-    const system = new World3DSystem(camera, world, createCollisionContext(), eventBus);
+    const system = new World3DSystem(camera, world, createCollisionContext(), eventBus, new InteractionSystem(world, () => {}));
     const gameState = createGameState('world_3d');
     system.syncCamera(gameState);
     return {
@@ -59,7 +60,7 @@ describe('World3DSystem', () => {
         expect(gameState.interpolated.cameraPitch).toBe(camera.pitch);
     });
 
-    it('walks into a wall and stops at it, with the interactor following', () => {
+    it('walks into a wall and stops at it, reaching from there, and only the way it faces', () => {
         const {
             camera, world, system, gameState,
         } = setup();
@@ -67,16 +68,28 @@ describe('World3DSystem', () => {
         const cube = {
             type: 'cube', pos: [0, 0, -3], scale: 1, color: [1, 1, 1],
         };
-        const json = JSON.stringify({ version: 2, id: World.getChunkID(0, 0), meshes: [cube] });
+        // Out of reach from the start, in reach from the cube
+        const npc = {
+            id: 'npc', sprite: 'lmao_idle_1', pos: [0, 0, -4], size: 1, line: 'Hi',
+        };
+        const json = JSON.stringify({
+            version: 2, id: World.getChunkID(0, 0), meshes: [cube], npcs: [npc],
+        });
         world.addChunk(new ChunkLoader().loadChunkFromJSON(json, 0, 0, new NullRenderer()));
+        system.interact(gameState, intent());
+        expect(gameState.discrete.interactTarget).toBeNull();
 
         for (let i = 0; i < 120; i += 1) system.update(DT, gameState, intent(1), STILL);
 
         expect(camera.position.z).toBeGreaterThanOrEqual(-2.5 + PLAYER_RADIUS - 1e-6);
         expect(camera.position.z).toBeLessThan(-2);
         expect(gameState.interpolated.cameraPosition).toEqual(camera.position);
-        expect(system.interactor.position).toEqual(camera.position);
-        expect(system.interactor.facing).toBe(camera.yaw);
+
+        system.interact(gameState, intent());
+        expect(gameState.discrete.interactTarget).toBe('npc');
+        system.update(DT, gameState, intent(), { yaw: Math.PI, pitch: 0 });
+        system.interact(gameState, intent());
+        expect(gameState.discrete.interactTarget).toBeNull();
     });
 
     it('syncs the camera from state in place, keeping its position object', () => {
