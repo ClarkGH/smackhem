@@ -222,7 +222,7 @@ interface SaveData {
     version: 1;
     slot: 'auto' | 'save_point';
     world: { cameraPosition: Vec3; cameraYaw: number; simulationTime: number; timeOfDay: number };
-    flags: Record<string, boolean>; // event/quest flags, empty until that system exists
+    flags: Flags; // game-wide event flags; only set flags are stored, never false
 }
 ```
 
