@@ -35,7 +35,8 @@ import {
 } from './settings/debugSettings';
 import { battleCameraInto } from './battle/battleField';
 import EnvironmentSystem from './lighting/environment';
-import World3DSystem, { type LookDelta } from './world3D';
+import type { LookDelta, ModeTable } from './modeSystem';
+import World3DSystem from './world3D';
 import RenderSystem from './lighting/renderSystem';
 import InteractionSystem from './interaction';
 import OverheadOverlays from './overheadOverlays';
@@ -90,6 +91,8 @@ export class GameLoop {
     private world3DSystem: World3DSystem;
 
     private menuSystem: MenuSystem;
+
+    private readonly modes: ModeTable;
 
     private eventBus: TypeSafeEventBus;
 
@@ -236,6 +239,14 @@ export class GameLoop {
             this.eventBus,
             this.interactionSystem,
         );
+        this.modes = {
+            main_menu: this.menuSystem,
+            game_over: this.menuSystem,
+            world_3d: this.world3DSystem,
+            instance_3d: this.instance3DSystem,
+            scene_2d: this.scene2DSystem,
+            battle_25djrpg: this.battleSystem,
+        };
 
         this.world3DSystem.syncCamera(this.gameState);
         this.snapshotCamera();
@@ -288,29 +299,23 @@ export class GameLoop {
         this.pendingLook.yaw = 0;
         this.pendingLook.pitch = 0;
 
+        // Paused, the simulation stops: no movement, transitions or day/night
+        if (discreteState.isPaused) {
+            this.menuSystem.update(dt, this.gameState, intent);
+            return;
+        }
+
+        const system = this.modes[discreteState.gameMode];
+
         // The menu button pauses play. Nothing else runs this tick. The title and game over screens can't be paused.
-        const onMenuMode = discreteState.gameMode === 'main_menu' || discreteState.gameMode === 'game_over';
-        if (intent.menu && !onMenuMode && !discreteState.isPaused) {
+        if (intent.menu && system !== this.menuSystem) {
             discreteState.isPaused = true;
             this.menuSystem.openPause();
             return;
         }
 
-        // The menu owns the tick, so confirming New Game can't also reach the scene's interact.
-        // Paused, the simulation stops: no movement, transitions or day/night.
-        if (onMenuMode || discreteState.isPaused) {
-            this.menuSystem.update(this.gameState, intent);
-            return;
-        }
-
-        // Set again below by whichever interactor runs this tick, so it's never stale (no prompt while talking)
+        // Set again by the mode's system if it finds one this tick, so it's never stale (no prompt while talking)
         discreteState.interactTarget = null;
-
-        // A fight owns the tick, and the world waits (no time, moving or looking) until it ends
-        if (discreteState.gameMode === 'battle_25djrpg') {
-            this.battleSystem.update(this.gameState, intent, dt);
-            return;
-        }
 
         // A conversation is modal: the world waits (no time, moving or looking) until it closes.
         // Returning here also means the closing press can't open a new one.
@@ -319,21 +324,8 @@ export class GameLoop {
             return;
         }
 
-        // Before the scene's update, so a press that changes mode (leaving the scene) can't also talk to an NPC
-        const startedInMode = discreteState.gameMode;
-
-        this.scene2DSystem.update(dt, this.gameState, intent);
-        this.instance3DSystem.update(dt, this.gameState, intent);
-
-        // TODO: Revisit if this needs to be at the top still
-        if (discreteState.gameMode === 'world_3d') this.world3DSystem.syncCamera(this.gameState);
-
-        if (discreteState.gameMode === 'scene_2d') return;
-
-        if (discreteState.gameMode === 'instance_3d' || discreteState.instanceIsOpen) return;
-
-        this.world3DSystem.update(dt, this.gameState, intent, look);
-        if (startedInMode === 'world_3d') this.world3DSystem.interact(this.gameState, intent);
+        // One mode per tick, so a press that changes mode can't also act in the new one
+        system.update(dt, this.gameState, intent, look);
     }
 
     /**

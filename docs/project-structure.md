@@ -85,6 +85,7 @@ src/
 │  ├─ input.ts                # Player input logic
 │  ├─ instance.ts             # Instance systems
 │  ├─ interaction.ts          # What Interact reaches (nearest in range and in front), opens NPC speech
+│  ├─ modeSystem.ts           # What every game mode plugs into the loop with, and the table of them
 │  ├─ overheadOverlays.ts     # Places the speech bubble and interact prompt over NPCs' heads
 │  ├─ party.ts                # Party logic
 │  ├─ scene.ts                # Scene system

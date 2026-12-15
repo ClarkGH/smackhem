@@ -11,6 +11,7 @@ import type { TypeSafeEventBus } from './events';
 import type { GameState } from './gameState';
 import type InteractionSystem from './interaction';
 import type { Interactor } from './interaction';
+import type { LookDelta, ModeSystem } from './modeSystem';
 import type { World } from './world';
 import { DAY_LENGTH_SECONDS, dayPhaseAt } from './lighting/environment';
 import type { PlayerIntent } from '../services/input';
@@ -19,17 +20,10 @@ import type { Vec3 } from '../types/common';
 // Just short of straight up or down, where yaw would flip
 const PITCH_LIMIT = Math.PI / 2 - 0.01;
 
-// This tick's look in radians, already scaled by sensitivity and invert
-export interface LookDelta {
-    yaw: number;
-    pitch: number;
-}
-
 /**
  * Walking the 3D world: the day clock, look, movement and collision, then who the player talks to or touches.
- * GameLoop calls it only on ticks the world owns: not paused, fighting, talking, in the scene or the instance.
  */
-export default class World3DSystem {
+export default class World3DSystem implements ModeSystem {
     private readonly camera: Camera;
 
     private readonly world: World;
@@ -63,8 +57,7 @@ export default class World3DSystem {
         this.interactionSystem = interactionSystem;
     }
 
-    // Camera from state. GameLoop calls it in world_3d before the instance check, so it runs through
-    // the instance's transitions too, when Instance3DSystem writes the camera into state.
+    // Camera from state. Public for GameLoop, which needs it right at boot and after quitting to the title.
     public syncCamera(gameState: Readonly<GameState>): void {
         const { interpolated } = gameState;
         this.camera.position.x = interpolated.cameraPosition.x;
@@ -77,6 +70,9 @@ export default class World3DSystem {
     public update(dt: number, gameState: GameState, intent: Readonly<PlayerIntent>, look: Readonly<LookDelta>): void {
         const { interpolated } = gameState;
         const { camera } = this;
+
+        // Another mode may have written the camera into state since the last world tick
+        this.syncCamera(gameState);
 
         interpolated.simulationTime += dt;
         // Wrapped, so it always means where in the day (0..1)
@@ -118,12 +114,8 @@ export default class World3DSystem {
             interpolated.cameraPosition.y = camera.position.y;
             interpolated.cameraPosition.z = camera.position.z;
         }
-    }
 
-    // Talking and touching, after update has moved the player. Apart from update because GameLoop skips it on a tick
-    // that began in another mode: the press that left the scene mustn't also talk to an NPC.
-    public interact(gameState: GameState, intent: Readonly<PlayerIntent>): void {
-        const { camera, playerInteractor } = this;
+        const { playerInteractor } = this;
         playerInteractor.position.x = camera.position.x;
         playerInteractor.position.y = camera.position.y;
         playerInteractor.position.z = camera.position.z;

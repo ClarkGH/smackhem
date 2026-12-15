@@ -1,5 +1,6 @@
 import type { GameState } from '../gameState';
 import type { TypeSafeEventBus, GameEvent } from '../events';
+import type { ModeSystem } from '../modeSystem';
 import type { World } from '../world';
 import type {
     EncounterId,
@@ -112,7 +113,7 @@ const keepDamage = (kept: Partial<Record<EnemySheetId, number>>, battle: BattleS
  * GameLoop wires its events and hands it the tick while the mode is 'battle_25djrpg'.
  * The menu reports the party's command, the enemy AI picks the enemy's, and only this resolves them.
  */
-export default class BattleSystem {
+export default class BattleSystem implements ModeSystem {
     private readonly menu = new BattleMenu();
 
     private readonly screen = new BattleScreen();
@@ -235,7 +236,7 @@ export default class BattleSystem {
      * Every battle tick (never while paused, GameLoop checks pause first).
      * A beat plays out first, so the last hit is seen before a decided fight ends, and nobody runs home after it.
      */
-    public update(gameState: GameState, intent: PlayerIntent, dt: number): void {
+    public update(dt: number, gameState: GameState, intent: PlayerIntent): void {
         const { battle } = gameState.discrete;
         if (!battle) return;
         this.step(gameState, battle, intent, dt);

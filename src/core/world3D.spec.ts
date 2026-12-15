@@ -76,7 +76,7 @@ describe('World3DSystem', () => {
             version: 2, id: World.getChunkID(0, 0), meshes: [cube], npcs: [npc],
         });
         world.addChunk(new ChunkLoader().loadChunkFromJSON(json, 0, 0, new NullRenderer()));
-        system.interact(gameState, intent());
+        system.update(DT, gameState, intent(), STILL);
         expect(gameState.discrete.interactTarget).toBeNull();
 
         for (let i = 0; i < 120; i += 1) system.update(DT, gameState, intent(1), STILL);
@@ -85,10 +85,8 @@ describe('World3DSystem', () => {
         expect(camera.position.z).toBeLessThan(-2);
         expect(gameState.interpolated.cameraPosition).toEqual(camera.position);
 
-        system.interact(gameState, intent());
         expect(gameState.discrete.interactTarget).toBe('npc');
         system.update(DT, gameState, intent(), { yaw: Math.PI, pitch: 0 });
-        system.interact(gameState, intent());
         expect(gameState.discrete.interactTarget).toBeNull();
     });
 

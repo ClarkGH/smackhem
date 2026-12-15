@@ -1,6 +1,7 @@
 import type { GameState } from '../gameState';
 import type { MenuScreen } from './menu';
 import type { TypeSafeEventBus } from '../events';
+import type { ModeSystem } from '../modeSystem';
 import {
     clamp,
     MENU_TEXT_SCALES,
@@ -197,7 +198,7 @@ const firstEnabled = (items: MenuItem[]): number => {
     return 0;
 };
 
-export class MenuSystem {
+export class MenuSystem implements ModeSystem {
     private readonly eventBus: TypeSafeEventBus;
 
     // Shared with the rest of the game, changed in place
@@ -236,7 +237,7 @@ export class MenuSystem {
         this.eventBus.subscribe('settings_changed', () => this.markChanged());
     }
 
-    public update(gameState: GameState, intent: PlayerIntent): void {
+    public update(_dt: number, gameState: GameState, intent: PlayerIntent): void {
         if (intent.menuPointer) {
             this.point(gameState, intent.menuPointer);
         }

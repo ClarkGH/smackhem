@@ -281,7 +281,7 @@ The instance system manages the 2D mode where party members, NPCs, and enemies a
 
 ### Instance System Architecture
 
-Instances take what they need in from the coordinator and play the music asked. Currently we're exposing public methods in a few places for the gameLoop to call and feed in args. This is subject to change as patterns in the architecture emerge.
+Instances take what they need in from the coordinator and play the music asked. Currently we're exposing public methods in a few places for the gameLoop to call and feed in args. This is subject to change as patterns in the architecture emerge. Each mode's per-tick work now goes through one `update`, the `ModeSystem` interface in `src/core/modeSystem.ts`; opening and closing an instance are still separate public methods.
 
 ```typescript
 const instance3DSystem = new Instance3DSystem(
@@ -410,7 +410,7 @@ This is console-friendly and debuggable.
   - **Typing:** `findTarget` is generic, so each kind gets its own type back and nothing has to cast.
 - **The interactor:**
   - **Who:** whoever does the reaching (`Interactor { position, facing }`). Each mode's system passes its own: the camera in `world_3d` (with its yaw), and the circle in `instance_3d` once the instance is fully open (`facing: null`, so it reaches all the way round).
-  - **Ticks:** it only runs if the tick *started* in that mode, so a press that changes mode (leaving the 2D scene) can't also interact.
+  - **Ticks:** a tick runs only the mode it *started* in, and the new mode starts on the next one, so a press that changes mode (leaving the 2D scene) can't also interact.
 - **The target:**
   - **Picking it:** every tick, the target is the nearest interactable within `INTERACT_RANGE` (2 units across the floor), and in front (within 45°) when the interactor has a facing.
   - **One target for both:** it's stored in `DiscreteState.interactTarget`. The prompt shows it and Interact acts on it, so the two can't disagree.

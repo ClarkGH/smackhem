@@ -22,7 +22,7 @@ describe('MenuSystem', () => {
     let events: GameEvent[];
 
     const send = (intent: Partial<PlayerIntent>): void => {
-        menu.update(gameState, {
+        menu.update(FIXED_DT, gameState, {
             move: { x: 0, y: 0 },
             look: { yaw: 0, pitch: 0 },
             toggleCamera: false,

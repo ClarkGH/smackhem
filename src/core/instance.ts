@@ -18,12 +18,13 @@ import {
 } from './collision';
 import type InteractionSystem from './interaction';
 import type { Interactor } from './interaction';
+import type { ModeSystem } from './modeSystem';
 import { World } from './world';
 import type { Settings } from './settings/settings';
 
 const TRANSITION_DURATION = 1;
 
-export default class Instance3DSystem {
+export default class Instance3DSystem implements ModeSystem {
     // PERFORMANCE: Pre-allocated fields isolated to this system context
     private readonly transitionStartPos: Vec3 = { x: 0, y: 0, z: 0 };
 

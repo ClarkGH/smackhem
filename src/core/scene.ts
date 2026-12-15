@@ -1,6 +1,7 @@
 import type { GameMode, GameState, SceneId } from './gameState';
 import type { PlayerIntent } from '../services/input';
 import type { TypeSafeEventBus } from './events';
+import type { ModeSystem } from './modeSystem';
 import type { Settings } from './settings/settings';
 import type { FlagId, Flags, Vec3 } from '../types/common';
 import {
@@ -212,7 +213,7 @@ export const fillDrawOrder = (
     }
 };
 
-export class Scene2DSystem {
+export class Scene2DSystem implements ModeSystem {
     // The Debug menu's way in always enters this room, until 1.8 gives each way in its own.
     // Only enter reads it: once inside, everything reads discrete.sceneId, as RenderSystem does.
     private readonly entrySceneId: SceneId = INVESTIGATION_ROOM.id;

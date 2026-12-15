@@ -55,6 +55,43 @@ describe('game_mode_changed - scenario (stub platform)', () => {
         ]);
     });
 
+    // Only the world moves simulationTime, so it shows which ticks the world ran
+    describe('a tick runs only the mode it began in, and the new mode starts on the next', () => {
+        it('closing the instance', () => {
+            const { gameState, press, tick } = scenario;
+            press({ pause: true });
+            tick(120);
+            press({ pause: true });
+            const { simulationTime } = gameState.interpolated;
+
+            let ticks = 0;
+            while (gameState.discrete.gameMode === 'instance_3d' && ticks < 120) {
+                tick();
+                ticks += 1;
+            }
+            expect(gameState.discrete.gameMode).toBe('world_3d');
+            expect(gameState.interpolated.simulationTime).toBe(simulationTime);
+
+            tick();
+            expect(gameState.interpolated.simulationTime).toBeGreaterThan(simulationTime);
+        });
+
+        it('leaving the 2D scene', () => {
+            const {
+                gameState, tick, enterScene, leaveScene,
+            } = scenario;
+            enterScene();
+            const { simulationTime } = gameState.interpolated;
+
+            leaveScene();
+            expect(gameState.discrete.gameMode).toBe('world_3d');
+            expect(gameState.interpolated.simulationTime).toBe(simulationTime);
+
+            tick();
+            expect(gameState.interpolated.simulationTime).toBeGreaterThan(simulationTime);
+        });
+    });
+
     it('stays in the instance until the exit transition finishes', () => {
         const { gameState, press, tick } = scenario;
 
