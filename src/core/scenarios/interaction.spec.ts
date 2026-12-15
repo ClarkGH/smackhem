@@ -41,6 +41,25 @@ describe('NPC speech - scenario (stub platform)', () => {
         expect(speech.lastView?.y).toBeLessThan(0.5);
     });
 
+    it.each([
+        // Pitch 1 leaves the NPC in front but below the screen, 1.5 tips it behind the camera
+        { look: 'up', pitch: 1, edge: 1 },
+        { look: 'nearly straight up', pitch: 1.5, edge: 1 },
+        { look: 'nearly straight down', pitch: -1.5, edge: 0 },
+    ])('keeps the bubble on screen while you look $look', ({ pitch, edge }) => {
+        const {
+            gameState, speech, press, tick,
+        } = withNpcs([AHEAD]);
+        gameState.interpolated.cameraPitch = pitch;
+        tick();
+
+        press({ interact: true });
+
+        expect(gameState.discrete.activeSpeech?.speakerId).toBe('ahead');
+        expect(speech.lastView?.x).toBeCloseTo(0.5, 3);
+        expect(speech.lastView?.y).toBeCloseTo(edge, 6);
+    });
+
     it('stays open until closed, however long it takes to read', () => {
         const {
             gameState, speech, press, tick,
@@ -233,7 +252,30 @@ describe('NPC speech in the instance - scenario (stub platform)', () => {
         expect(scenario.gameState.discrete.activeSpeech).toBeNull();
     });
 
-    it('keeps talking but hides the bubble when the speaker is behind the camera', () => {
+    // The camera stays at the origin looking down -z, so +x is the right of the screen
+    it.each([
+        ['right', 1.5, 2, 1],
+        ['left', -1.5, 2, 0],
+        // Level with the camera: neither in front nor behind
+        ['right, exactly beside the camera', 1.5, 0, 1],
+        ['left, exactly beside the camera', -1.5, 0, 0],
+    ])('pins the bubble to the side an off-screen speaker is on: %s', (_side, x, z, edge) => {
+        const scenario = withNpcs([npcAt('offscreen', x, z)]);
+        openInstance(scenario);
+        const { instanceCharacterPosition } = scenario.gameState.interpolated;
+        instanceCharacterPosition.x = 0;
+        instanceCharacterPosition.z = z;
+        scenario.tick();
+
+        scenario.press({ interact: true });
+
+        expect(scenario.gameState.discrete.activeSpeech?.speakerId).toBe('offscreen');
+        expect(scenario.speech.lastView?.x).toBeCloseTo(edge, 6);
+        expect(scenario.speech.lastView?.y).toBeGreaterThanOrEqual(0);
+        expect(scenario.speech.lastView?.y).toBeLessThanOrEqual(1);
+    });
+
+    it('pins the bubble to the bottom when the speaker is straight behind the camera', () => {
         const scenario = withNpcs([npcAt('behind', 0, 3)]);
         openInstance(scenario);
         // Walk the circle back past the camera, until the NPC stops it
@@ -245,7 +287,9 @@ describe('NPC speech in the instance - scenario (stub platform)', () => {
         scenario.press({ interact: true });
 
         expect(scenario.gameState.discrete.activeSpeech?.speakerId).toBe('behind');
-        expect(scenario.speech.lastView).toBeNull();
+        // Its head is below eye level, so down is the way to it
+        expect(scenario.speech.lastView?.x).toBeCloseTo(0.5, 3);
+        expect(scenario.speech.lastView?.y).toBeCloseTo(1, 6);
     });
 });
 

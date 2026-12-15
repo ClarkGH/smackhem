@@ -67,6 +67,23 @@ describe('WebSpeechOverlay', () => {
         expect(optionList.style.display).toBe('none');
     });
 
+    // The container is 800 x 600. The bubble hangs up from its anchor, centered across it.
+    it.each([
+        ['the middle', 0.5, 0.5, 400, 300],
+        ['the left edge', 0, 0.5, 100, 300],
+        ['the right edge', 1, 0.5, 700, 300],
+        ['the top edge', 0.5, 0, 400, 80],
+        ['the bottom edge', 0.5, 1, 400, 600],
+    ])('keeps the whole bubble on screen when anchored at %s', (_where, x, y, left, top) => {
+        bubble.rect.width = 200;
+        bubble.rect.height = 80;
+
+        overlay.render({ ...view(null), x, y });
+
+        expect(bubble.style.left).toBe(`${left}px`);
+        expect(bubble.style.top).toBe(`${top}px`);
+    });
+
     it('hides the bubble on null', () => {
         overlay.render(view({ options: YES_NO, selected: 0 }));
 

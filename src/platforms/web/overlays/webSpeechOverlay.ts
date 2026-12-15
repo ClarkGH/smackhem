@@ -1,3 +1,4 @@
+import { clamp } from '../../../core/settings/settings';
 import type { SpeechOverlay, SpeechView } from '../../../services/speechOverlay';
 import { UI_FONT_FAMILY, createMarkedRow, setMarkedRow } from '../uiText';
 
@@ -23,7 +24,7 @@ export default class WebSpeechOverlay implements SpeechOverlay {
 
     private shownSelected = -1;
 
-    constructor(container: HTMLElement) {
+    constructor(private readonly container: HTMLElement) {
         // The bubble is placed relative to the container
         if (getComputedStyle(container).position === 'static') {
             container.style.position = 'relative';
@@ -33,6 +34,8 @@ export default class WebSpeechOverlay implements SpeechOverlay {
         Object.assign(bubble.style, {
             position: 'absolute',
             display: 'none',
+            // Without it, the browser squeezes the bubble into whatever room is left of the right edge
+            width: 'max-content',
             maxWidth: '260px',
             padding: '8px 12px',
             background: '#fff',
@@ -68,9 +71,19 @@ export default class WebSpeechOverlay implements SpeechOverlay {
         }
         if (this.text.textContent !== view.text) this.text.textContent = view.text;
         this.renderChoice(view.choice);
-        this.bubble.style.left = `${view.x * 100}%`;
-        this.bubble.style.top = `${view.y * 100}%`;
+        // Shown before it's measured: a hidden element has no size
         this.bubble.style.display = 'block';
+        this.place(view.x, view.y);
+    }
+
+    // Over the anchor, moved in as far as it takes to keep the whole bubble inside the container
+    private place(x: number, y: number): void {
+        const { bubble, container } = this;
+        const halfWidth = bubble.offsetWidth / 2;
+        const left = clamp(x * container.clientWidth, halfWidth, container.clientWidth - halfWidth);
+        const top = clamp(y * container.clientHeight, bubble.offsetHeight, container.clientHeight);
+        bubble.style.left = `${left}px`;
+        bubble.style.top = `${top}px`;
     }
 
     private renderChoice(choice: SpeechView['choice']): void {

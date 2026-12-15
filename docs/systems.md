@@ -294,7 +294,7 @@ const instance3DSystem = new Instance3DSystem(this.collisionContext, this.world,
 - **Character Transition**: Circle character transitions from camera position forward along the XZ plane into frozen 3D scene
   - Start: Camera's X/Z position at floor level
   - End: Position 3 units forward from camera along forward direction, at floor level
-  - Duration: 1.0 second (fixed timestep), or a single tick with Reduced Motion on
+  - Duration: 1.0 second (fixed timestep), or a single tick with Reduced Motion on, which still checks the whole path for walls
   - Interpolation: Linear interpolation (lerp) with smoothstep easing for smooth animation
 - **Position Calculation**: Starts at camera position, slides forward along camera's forward vector in XZ plane
 - **Transition State**: Managed by instance system, tracks progress and direction
@@ -413,8 +413,9 @@ This is console-friendly and debuggable.
   - **Close:** Interact or Back closes it. The closing tick returns early, so the same press can't open a new one.
   - **Time:** "time stopped" isn't a flag of its own. It's worked out from `activeSpeech`, so the two can't drift apart.
 - **On screen:**
-  - **Placement:** `GameLoop.render` places the speech bubble and the prompt over the NPC's head (`position.y + size + 0.2`), using `RenderSystem.projectToViewport` with the frame's camera.
-  - **Hidden:** while paused, in other modes, and while the point is behind the camera.
+  - **Placement:** `GameLoop.render` places the speech bubble and the prompt over the NPC's head (`position.y + size + 0.2`), using the frame's camera: `RenderSystem.pinToViewport` for the bubble, `projectToViewport` for the prompt.
+  - **Hidden:** both hide while paused and in other modes. The prompt also hides while its target is behind the camera.
+  - **Pinned:** the bubble never hides for being out of view. It sits on the screen edge nearest the speaker, because the player can't move or look until it closes. Core picks the edge; the overlay keeps the whole box on screen, since only it knows the size.
   - **Drawing:** each is handed to its platform overlay (`SpeechOverlay`, `PromptOverlay`) as plain data (`SpeechView`, `PromptView`), or `null` to hide it, sent once.
   - **Prompt label:** the platform chooses it from the last-used device. Core never knows which device is in use (I-1).
 

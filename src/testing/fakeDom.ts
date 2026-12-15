@@ -109,6 +109,23 @@ export class FakeElement extends FakeEventTarget {
         return child;
     }
 
+    // A hidden element measures 0, as in a browser
+    public get offsetWidth(): number {
+        return this.style.display === 'none' ? 0 : this.rect.width;
+    }
+
+    public get offsetHeight(): number {
+        return this.style.display === 'none' ? 0 : this.rect.height;
+    }
+
+    public get clientWidth(): number {
+        return this.offsetWidth;
+    }
+
+    public get clientHeight(): number {
+        return this.offsetHeight;
+    }
+
     public getBoundingClientRect() {
         return { ...this.rect, right: this.rect.left + this.rect.width, bottom: this.rect.top + this.rect.height };
     }

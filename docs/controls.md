@@ -28,7 +28,7 @@ Status: ✅ works now, 🔜 planned.
 - Mouse movement made while a menu is open is dropped, so starting a game never jolts the camera.
 - On the web, keys held when the page loses focus (another window, a browser dialog) are forgotten, because their release never arrives. Otherwise you'd keep walking when you came back.
 
-Controller buttons act on the press, not while held. The sticks ignore drift below 0.15.
+Buttons and action keys act on the press, not while held. Holding a direction key still scrolls through a menu. The sticks ignore drift below 0.15.
 
 ## Gameplay
 

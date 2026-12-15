@@ -79,16 +79,23 @@ export default class OverheadOverlays {
                 this.choiceView.selected = choice.selected;
             }
             this.speechView.choice = choice ? this.choiceView : null;
-            speechVisible = this.projectOverHead(gameState, activeSpeech.speakerId, this.speechView);
+            speechVisible = this.projectOverHead(gameState, activeSpeech.speakerId, this.speechView, true);
         }
         this.speech.update(speechVisible ? this.speechView : null);
 
-        const promptVisible = interactTarget !== null && this.projectOverHead(gameState, interactTarget, this.promptView);
+        const promptVisible = interactTarget !== null
+            && this.projectOverHead(gameState, interactTarget, this.promptView, false);
         this.prompt.update(promptVisible ? this.promptView : null);
     }
 
-    // Where over an NPC's head lands on screen, false when it can't be shown: menus, other modes, behind the camera
-    private projectOverHead(gameState: GameState, npcId: string, out: { x: number; y: number }): boolean {
+    // Where over an NPC's head lands on screen, false when it can't be shown: menus, other modes, behind the camera.
+    // Pinned, an NPC out of view lands on the screen's edge: speech holds the player still, so it must be seen
+    private projectOverHead(
+        gameState: GameState,
+        npcId: string,
+        out: { x: number; y: number },
+        pinned: boolean,
+    ): boolean {
         const { gameMode, isPaused } = gameState.discrete;
         if (isPaused) return false;
         if (gameMode === 'scene_2d') return this.projectOverSceneItem(gameState, npcId, out);
@@ -99,7 +106,7 @@ export default class OverheadOverlays {
         head.x = npc.position.x;
         head.y = npc.position.y + npc.size + OVERHEAD_OFFSET;
         head.z = npc.position.z;
-        return this.renderSystem.projectToViewport(head, out);
+        return pinned ? this.renderSystem.pinToViewport(head, out) : this.renderSystem.projectToViewport(head, out);
     }
 
     private projectOverSceneItem(gameState: GameState, itemId: string, out: { x: number; y: number }): boolean {

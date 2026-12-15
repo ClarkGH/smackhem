@@ -383,6 +383,34 @@ export default class RenderSystem {
         return true;
     }
 
+    /**
+     * Like projectToViewport, but a point off screen or behind the camera lands on the edge it's toward.
+     * False only when no 3D frame has been drawn yet.
+     */
+    public pinToViewport(point: Vec3, out: { x: number; y: number }): boolean {
+        if (!this.hasWorldViewProj) return false;
+        const ndc = this.projectScratch;
+        const w = projectPointInto(this.viewProj, point.x, point.y, point.z, ndc);
+        // Level with the camera, w is 0 and the divide gave Infinity or NaN: only the signs are left to go by
+        if (w === 0) {
+            ndc.x = Math.sign(ndc.x) || 0;
+            ndc.y = Math.sign(ndc.y) || 0;
+        }
+        const reach = Math.max(Math.abs(ndc.x), Math.abs(ndc.y));
+        if (reach === 0 && w <= 0) {
+            // Dead behind, no edge is nearer, so the bottom
+            ndc.y = -1;
+        } else if (w <= 0 || reach > 1) {
+            // Behind the camera, dividing by a negative w mirrored both axes
+            const toEdge = (w < 0 ? -1 : 1) / reach;
+            ndc.x *= toEdge;
+            ndc.y *= toEdge;
+        }
+        out.x = (ndc.x + 1) / 2;
+        out.y = (1 - ndc.y) / 2;
+        return true;
+    }
+
     private declareLighting(focus: Vec3, shadowsEnabled: boolean): void {
         if (this.renderer.setShadowCaster) {
             this.renderer.setShadowCaster(
