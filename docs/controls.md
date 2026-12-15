@@ -20,6 +20,8 @@ Which keys and buttons do what. Everything works on both a controller and a keyb
 
 Controller buttons use the browser's standard gamepad layout, named by Xbox labels: **A** bottom, **B** right, **X** left, **Y** top. PlayStation is Cross / Circle / Square / Triangle in the same positions. Nintendo controllers swap A/B, and on PC that's left for rebinding (planned).
 
+With several controllers connected, the game reads the first one with the standard layout. Choosing between them comes later.
+
 Status: ✅ works now, 🔜 planned.
 
 **How look works.** The mouse reports a distance moved, and the right stick reports a turn rate, so they're handled separately:

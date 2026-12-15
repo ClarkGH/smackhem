@@ -15,6 +15,7 @@ import {
     FakeAudioContext,
     installFakeWebAudio,
 } from '../../../testing/fakeWebAudio';
+import { FakeEventTarget } from '../../../testing/fakeDom';
 
 /**
  * Contract: what core relies on from any AudioService. Runs against the stub and the web service,
@@ -304,6 +305,53 @@ describe('WebAudioService', () => {
             const failed = await playAmbience();
             FakeAudio.created[1].dispatch('error');
             expect(failed.isFinished()).toBe(true);
+        });
+    });
+
+    describe('unlocking on a gesture', () => {
+        let page: FakeEventTarget;
+
+        beforeEach(() => {
+            page = new FakeEventTarget();
+            audio.unlockOnGesture(page as unknown as EventTarget);
+        });
+
+        it.each(['pointerdown', 'keydown'])('starts the context on %s', (gesture) => {
+            expect(ctx.state).toBe('suspended');
+
+            page.dispatch(gesture);
+
+            expect(ctx.state).toBe('running');
+        });
+
+        it('tries again on the next key when the first didn\'t count, as browsers treat Escape', async () => {
+            audioPlayback.allowed = false;
+            audio.play(await audio.loadSound('ambient_night', 'ambient'), 'ambient', true);
+            await Promise.resolve();
+            await Promise.resolve();
+            page.dispatch('keydown', { key: 'Escape' });
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(ctx.state).toBe('suspended');
+
+            audioPlayback.allowed = true;
+            page.dispatch('keydown', { key: 'e' });
+
+            expect(ctx.state).toBe('running');
+            expect(FakeAudio.created[0].paused).toBe(false);
+        });
+
+        it('still starts a stream refused after the first gesture', async () => {
+            page.dispatch('keydown', { key: 'e' });
+            audioPlayback.allowed = false;
+            audio.play(await audio.loadSound('ambient_night', 'ambient'), 'ambient', true);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            audioPlayback.allowed = true;
+            page.dispatch('keydown', { key: 'w' });
+
+            expect(FakeAudio.created[0].paused).toBe(false);
         });
     });
 

@@ -56,14 +56,7 @@ export const createWebPlatform = async (): Promise<PlatformServices & { canvas: 
     const prompt = new WebPromptOverlay(container, () => input.getLastDevice());
     const battle = new WebBattleOverlay(container);
 
-    // Browsers block audio until a user gesture, unlock on the first one
-    const unlockAudio = () => {
-        audio.resumeContext();
-        document.removeEventListener('pointerdown', unlockAudio);
-        document.removeEventListener('keydown', unlockAudio);
-    };
-    document.addEventListener('pointerdown', unlockAudio);
-    document.addEventListener('keydown', unlockAudio);
+    audio.unlockOnGesture(document);
 
     return {
         renderer,

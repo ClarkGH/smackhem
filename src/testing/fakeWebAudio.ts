@@ -76,6 +76,9 @@ export class FakeBufferSource extends FakeNode {
     }
 }
 
+// Whether the browser lets audio start now: FakeAudio.play() and FakeAudioContext.resume() are refused when not
+export const audioPlayback = { allowed: true };
+
 export class FakeAudioContext {
     public currentTime = 0;
 
@@ -109,13 +112,13 @@ export class FakeAudioContext {
         return { duration: this.decodeDuration };
     }
 
-    public async resume(): Promise<void> {
+    // Refused, a browser leaves the promise waiting rather than rejecting it
+    public resume(): Promise<void> {
+        if (!audioPlayback.allowed) return new Promise(() => {});
         this.state = 'running';
+        return Promise.resolve();
     }
 }
-
-// What the next FakeAudio.play() does: start, or refuse like a browser blocking autoplay
-export const audioPlayback = { allowed: true };
 
 export class FakeAudio {
     public static created: FakeAudio[] = [];

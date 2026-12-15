@@ -344,6 +344,13 @@ export class WebAudioService implements AudioService {
         }
     }
 
+    // Listens for good: not every press counts as a gesture (Escape doesn't), and a stream can be refused later on
+    public unlockOnGesture(target: EventTarget): void {
+        const unlock = () => this.resumeContext();
+        target.addEventListener('pointerdown', unlock);
+        target.addEventListener('keydown', unlock);
+    }
+
     public loadSound(soundId: string, category: AudioCategory = 'sfx'): Promise<SoundHandle> {
         const cached = this.cache.get(soundId);
         if (cached) {
