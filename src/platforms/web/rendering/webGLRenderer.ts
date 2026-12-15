@@ -184,6 +184,8 @@ export default class WebGLRenderer implements Renderer {
 
     private meshes: Map<string, WebGLMesh> = new Map();
 
+    private meshCount = 0;
+
     private wireframe: boolean = false;
 
     private meshCache = new Map<string, MeshHandle>();
@@ -837,7 +839,9 @@ ${LIGHT_CARD_GLSL}
 
         gl.bindVertexArray(null);
 
-        const id = crypto.randomUUID();
+        // Not crypto.randomUUID(): browsers only offer it on https and localhost
+        this.meshCount += 1;
+        const id = `mesh_${this.meshCount}`;
 
         this.meshes.set(id, {
             vao,

@@ -401,7 +401,7 @@ flowchart LR
 
 - **Buffered voices** (`WebPlaybackHandle`) renew their source node on every resume, since `AudioBufferSourceNode`s are single-use. Pausing remembers the offset.
 - **Streamed voices** (`WebStreamPlaybackHandle`) route an audio element through a `MediaElementSourceNode`. Finishing releases the network stream.
-- **Autoplay.** Browsers start the `AudioContext` suspended, so `webBootstrap` calls the web-only `resumeContext()` on the first pointer or key press. A stream played before that gesture gets `NotAllowedError` from `play()`. The service queues those streams and retries them synchronously inside `resumeContext()`, because `play()` only counts as user-initiated during the gesture. A suspended context's clock stands still, so a queued stream still fades in once it plays.
+- **Autoplay.** Browsers start the `AudioContext` suspended, so `WebAudioService.unlockOnGesture` calls the web-only `resumeContext()` on every pointer or key press. It never stops listening, because browsers don't count every key (Escape, for one). A stream played before that gesture gets `NotAllowedError` from `play()`. The service queues those streams and retries them synchronously inside `resumeContext()`, because `play()` only counts as user-initiated during the gesture. A suspended context's clock stands still, so a queued stream still fades in once it plays.
 - **Loading** is cached by sound ID, in flight included, so concurrent requests share one fetch and decode. A failed load is evicted so it can be retried. A sound's category is fixed by its first load.
 
 A fade ramps the voice's own `GainNode`, and the end of a fade-out stops the voice one of two ways:

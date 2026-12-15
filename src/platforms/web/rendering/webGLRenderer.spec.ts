@@ -41,6 +41,22 @@ describe('WebGLRenderer on a fake GL context', () => {
         expect(fake.count('linkProgram')).toBeGreaterThan(0);
     });
 
+    it('makes meshes on a plain http page, where browsers leave out crypto.randomUUID', () => {
+        vi.stubGlobal('crypto', {});
+        const renderer = new WebGLRenderer(createFakeWebGL().canvas);
+
+        const meshes = [
+            renderer.createPlaneMesh(1),
+            renderer.createCubeMesh(1),
+            renderer.createCubeMesh(2),
+            renderer.createPyramidMesh(1),
+        ];
+
+        expect(new Set(meshes.map((mesh) => mesh.id)).size).toBe(meshes.length);
+        // Same shape and size, same mesh
+        expect(renderer.createCubeMesh(1)).toBe(meshes[1]);
+    });
+
     it('draws each mesh once, in its own color', () => {
         const fake = createFakeWebGL();
         const renderer = new WebGLRenderer(fake.canvas);
