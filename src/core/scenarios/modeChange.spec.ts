@@ -119,6 +119,39 @@ describe('reduced motion - scenario (stub platform)', () => {
         expect(gameState.discrete.instanceIsActive).toBe(false);
     });
 
+    // The player starts at z 0 facing -z, and the circle opens 3 units ahead: past a wall at -2
+    it.each([true, false])('does not open the instance through a thin wall (reduced motion %s)', (reducedMotion) => {
+        const {
+            gameState, press, tick, addChunk,
+        } = createReducedMotion(reducedMotion);
+        addChunk({
+            meshes: [{
+                type: 'prism', pos: [0, 0, -2], scale: [8, 4, 0.5], color: [1, 1, 1],
+            }],
+        });
+
+        press({ pause: true });
+        expect(gameState.interpolated.instanceCharacterPosition.z).toBeGreaterThan(-2);
+        tick(120);
+
+        expect(gameState.discrete.gameMode).toBe('world_3d');
+    });
+
+    it.each([true, false])('does not open the instance past the edge of the world (reduced motion %s)', (reducedMotion) => {
+        const {
+            input, gameState, press, tick, addChunk,
+        } = createReducedMotion(reducedMotion);
+        addChunk({});
+        input.setIntent({ move: { x: 0, y: 1 } });
+        tick(120);
+        input.reset();
+
+        press({ pause: true });
+        tick(120);
+
+        expect(gameState.discrete.gameMode).toBe('world_3d');
+    });
+
     it('levels the camera at once on entering the instance', () => {
         const {
             input, gameState, press, tick,

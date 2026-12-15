@@ -55,6 +55,17 @@ export default class Instance3DSystem {
         return hitsAnyAABB(this.collisionContext.playerAABB, this.world.getCollidableAABBs());
     }
 
+    // Reduced motion opens in one tick, so it checks every point the animated move would have, or it jumps walls.
+    // Leaves position at the first blocked point, or at the end when the way is clear.
+    private isOpeningPathBlocked(dt: number, position: Vec3): boolean {
+        const steps = Math.ceil(TRANSITION_DURATION / dt);
+        for (let i = 1; i <= steps; i += 1) {
+            lerpVec3(this.transitionStartPos, this.transitionEndPos, smoothstep(i / steps), position);
+            if (this.isInstanceTransitionPositionBlocked(position)) return true;
+        }
+        return false;
+    }
+
     public propagateInstance(gameState: GameState): void {
         const discreteState = gameState.discrete;
 
@@ -146,9 +157,12 @@ export default class Instance3DSystem {
                 interpolatedState.instanceCharacterPosition,
             );
 
+            const circle = interpolatedState.instanceCharacterPosition;
             if (
                 discreteState.instanceTransitionDirection > 0
-                && this.isInstanceTransitionPositionBlocked(interpolatedState.instanceCharacterPosition)
+                && (this.settings.reducedMotion
+                    ? this.isOpeningPathBlocked(dt, circle)
+                    : this.isInstanceTransitionPositionBlocked(circle))
             ) {
                 discreteState.instanceTransitionDirection = -1;
                 discreteState.instanceIsActive = false;
