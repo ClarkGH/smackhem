@@ -34,7 +34,7 @@ class ShownOverlay<V> {
 }
 
 /**
- * The speech bubble and the interact prompt, placed each frame over an NPC's head, or a scene item's box.
+ * The speech bubble and the interact prompt, placed each frame over an NPC's head, an entrance, or a scene item's box.
  * Runs after the frame is drawn, so they're placed with this frame's camera.
  */
 export default class OverheadOverlays {
@@ -88,24 +88,24 @@ export default class OverheadOverlays {
         this.prompt.update(promptVisible ? this.promptView : null);
     }
 
-    // Where over an NPC's head lands on screen, false when it can't be shown: menus, other modes, behind the camera.
-    // Pinned, an NPC out of view lands on the screen's edge: speech holds the player still, so it must be seen
+    // Where over an NPC or entrance lands on screen, false when it can't be shown: menus, other modes, behind the camera.
+    // Pinned, one out of view lands on the screen's edge: speech holds the player still, so it must be seen
     private projectOverHead(
         gameState: GameState,
-        npcId: string,
+        targetId: string,
         out: { x: number; y: number },
         pinned: boolean,
     ): boolean {
         const { gameMode, isPaused } = gameState.discrete;
         if (isPaused) return false;
-        if (gameMode === 'scene_2d') return this.projectOverSceneItem(gameState, npcId, out);
+        if (gameMode === 'scene_2d') return this.projectOverSceneItem(gameState, targetId, out);
         if (gameMode !== 'world_3d' && gameMode !== 'instance_3d') return false;
-        const npc = this.world.findNpc(npcId);
-        if (!npc) return false;
+        const target = this.world.findNpc(targetId) ?? this.world.findEntrance(targetId);
+        if (!target) return false;
         const { head } = this;
-        head.x = npc.position.x;
-        head.y = npc.position.y + npc.size + OVERHEAD_OFFSET;
-        head.z = npc.position.z;
+        head.x = target.position.x;
+        head.y = target.position.y + target.size + OVERHEAD_OFFSET;
+        head.z = target.position.z;
         return pinned ? this.renderSystem.pinToViewport(head, out) : this.renderSystem.projectToViewport(head, out);
     }
 

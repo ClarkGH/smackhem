@@ -37,8 +37,8 @@ export default class Instance3DSystem implements ModeSystem {
 
     private readonly proposedMovement: Vec3 = { x: 0, y: 0, z: 0 };
 
-    // The circle has no facing, so it reaches all the way round
-    private readonly circleInteractor: Interactor = { position: { x: 0, y: 0, z: 0 }, facing: null };
+    // The circle has no facing, so it reaches all the way round. No scenes: they're entered from the world only.
+    private readonly circleInteractor: Interactor = { position: { x: 0, y: 0, z: 0 }, facing: null, canEnterScenes: false };
 
     constructor(
         // Parameter properties: each becomes a private field, e.g. this.world

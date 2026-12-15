@@ -103,6 +103,7 @@ export const createChunk = (chunkX: number, chunkZ: number, renderer: Renderer):
         meshes,
         hasContent: true,
         npcs: [],
+        entrances: [],
     };
 };
 

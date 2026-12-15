@@ -8,12 +8,12 @@ import { flatForwardInto, PLAYER_RADIUS } from './camera';
 // How close, across the floor, the interactor has to be to an interactable's edge (not its center)
 export const INTERACT_RANGE = 2.0;
 
-// What a hostile NPC asks. One shared array, never copied per conversation (M-1).
+// The answers to any yes/no question. One shared array, never copied per conversation (M-1).
 // The refusal is last, so Back can always pick it (see GameLoop).
-export const ENCOUNTER_OPTIONS: readonly string[] = ['Yes', 'No'];
+export const YES_NO_OPTIONS: readonly string[] = ['Yes', 'No'];
 
-// The option that starts the fight (see BattleSystem)
-export const ENCOUNTER_YES = 0;
+// Yes's index in YES_NO_OPTIONS
+export const YES_OPTION = 0;
 
 // How far off straight ahead an NPC can be and still be talked to (45 degrees)
 const INTERACT_FACING_COS = Math.cos(Math.PI / 4);
@@ -34,14 +34,26 @@ const flatDistanceToBox = (point: Vec3, box: AABB): number => {
 export interface Interactor {
     position: Vec3;
     facing: number | null;
+    canEnterScenes: boolean; // true for the world's camera, false for the instance's circle
 }
 
-// Anything that can be aimed at. NPCs are the only kind so far.
+// Anything that can be aimed at: an NPC or an entrance
 export interface Interactable {
     id: string;
     position: Vec3;
     size: number;
 }
+
+const flatDistance = (candidate: Readonly<Interactable>, interactor: Readonly<Interactor>): number => {
+    const dx = candidate.position.x - interactor.position.x;
+    const dz = candidate.position.z - interactor.position.z;
+    return Math.sqrt(dx * dx + dz * dz);
+};
+
+// Reach and nearness go by the edge, so a big candidate is reachable from where it looks reachable
+const edgeDistance = (candidate: Readonly<Interactable>, interactor: Readonly<Interactor>): number => (
+    flatDistance(candidate, interactor) - candidate.size / 2
+);
 
 export default class InteractionSystem {
     private readonly forward: Vec3 = { x: 0, y: 0, z: -1 };
@@ -78,12 +90,26 @@ export default class InteractionSystem {
      * has moved. The target is what the prompt shows and what Interact reaches, so the two can't disagree.
      */
     public update(gameState: GameState, intent: Readonly<PlayerIntent>, interactor: Readonly<Interactor>): void {
-        const npc = this.findTarget(this.world.getVisibleNpcs(), interactor);
-        gameState.discrete.interactTarget = npc ? npc.id : null;
+        const npc = this.findTarget(this.world.getVisibleNpcs(), interactor, INTERACT_RANGE);
+        // Only as far as the NPC, so whichever is nearer wins
+        const entranceRange = npc ? edgeDistance(npc, interactor) : INTERACT_RANGE;
+        const entrance = interactor.canEnterScenes
+            ? this.findTarget(this.world.getEntrances(), interactor, entranceRange)
+            : null;
+        gameState.discrete.interactTarget = (entrance ?? npc)?.id ?? null;
+
+        if (intent.interact && entrance) {
+            gameState.discrete.activeSpeech = {
+                speakerId: entrance.id,
+                line: entrance.line,
+                choice: { options: YES_NO_OPTIONS, selected: YES_OPTION },
+            };
+            return;
+        }
 
         if (intent.interact && npc) {
             // A hostile NPC's line ends in a question, opening on Yes
-            const choice = npc.encounterId !== undefined ? { options: ENCOUNTER_OPTIONS, selected: 0 } : null;
+            const choice = npc.encounterId !== undefined ? { options: YES_NO_OPTIONS, selected: YES_OPTION } : null;
             gameState.discrete.activeSpeech = { speakerId: npc.id, line: npc.line, choice };
             // The conversation wins over a touch on the same tick
             return;
@@ -93,20 +119,19 @@ export default class InteractionSystem {
         if (touched) this.onTouched(touched);
     }
 
-    // The nearest candidate in reach, and in front when the interactor has a facing.
-    // Reach and nearness go by the candidate's edge, so a big one is reachable from where it looks reachable.
+    // The nearest candidate with its edge within range, and in front when the interactor has a facing.
     // Generic, so each kind of interactable gets back its own type.
-    private findTarget<T extends Interactable>(candidates: readonly T[], interactor: Readonly<Interactor>): T | null {
+    private findTarget<T extends Interactable>(candidates: readonly T[], interactor: Readonly<Interactor>, range: number): T | null {
         const forward = interactor.facing === null ? null : flatForwardInto(interactor.facing, this.forward);
         let nearest: T | null = null;
-        let nearestEdge = INTERACT_RANGE;
+        let nearestEdge = range;
 
         for (let i = 0; i < candidates.length; i += 1) {
             // Across the floor, ignoring height
             const dx = candidates[i].position.x - interactor.position.x;
             const dz = candidates[i].position.z - interactor.position.z;
-            const distance = Math.sqrt(dx * dx + dz * dz);
-            const edge = distance - candidates[i].size / 2;
+            const distance = flatDistance(candidates[i], interactor);
+            const edge = edgeDistance(candidates[i], interactor);
             // Facing goes by the center. Standing on top of it counts as facing it.
             const inFront = forward === null || distance < 0.0001
                 || (dx * forward.x + dz * forward.z) / distance >= INTERACT_FACING_COS;

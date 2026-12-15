@@ -15,9 +15,17 @@ import NullDebugOverlay from '../platforms/stub/nullDebugOverlay';
 import StubInput from '../platforms/stub/stubInput';
 import type { DisplayCapabilities } from '../services/display';
 import type { PlayerIntent } from '../services/input';
-import { ChunkLoader, type MeshJSON, type NpcJSON } from '../core/chunkLoader';
+import {
+    ChunkLoader, type EntranceJSON, type MeshJSON, type NpcJSON,
+} from '../core/chunkLoader';
 
 export { FIXED_DT };
+
+interface ChunkContent {
+    meshes?: MeshJSON[];
+    npcs?: NpcJSON[];
+    entrances?: EntranceJSON[];
+}
 
 /**
  * Scenario harness: the real GameLoop on the stub platform, stepped one fixed tick per frame.
@@ -58,7 +66,7 @@ export interface Scenario {
     // Out through the investigation room's door, as a player leaves. The door stays unlocked afterward.
     leaveScene: () => void;
     // Loads a chunk at grid (x, z) through the real ChunkLoader, as if it came from a file, and adds it to the world
-    addChunk: (content: { meshes?: MeshJSON[]; npcs?: NpcJSON[] }, x?: number, z?: number) => void;
+    addChunk: (content: ChunkContent, x?: number, z?: number) => void;
 }
 
 export interface ScenarioOptions {
@@ -139,9 +147,9 @@ export const createScenario = (options: ScenarioOptions = {}): Scenario => {
         if (discrete.gameMode !== 'world_3d') throw new Error(`leaveScene: still in ${discrete.gameMode}`);
     };
 
-    const addChunk = (content: { meshes?: MeshJSON[]; npcs?: NpcJSON[] }, x = 0, z = 0): void => {
+    const addChunk = (content: ChunkContent, x = 0, z = 0): void => {
         const json = JSON.stringify({
-            version: 2, id: World.getChunkID(x, z), meshes: content.meshes ?? [], npcs: content.npcs,
+            version: 2, id: World.getChunkID(x, z), meshes: content.meshes ?? [], npcs: content.npcs, entrances: content.entrances,
         });
         world.addChunk(new ChunkLoader().loadChunkFromJSON(json, x, z, renderer));
     };

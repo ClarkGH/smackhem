@@ -405,11 +405,11 @@ This is console-friendly and debuggable.
 `InteractionSystem` (`src/core/interaction.ts`) decides what Interact reaches, and opens conversations.
 
 - **Interactables:**
-  - **Aiming:** anything with an `id`, `position` and `size` (`Interactable`) can be aimed at. NPCs are the only kind so far.
-  - **What happens:** each kind decides that itself. For an NPC, it opens its line.
+  - **Aiming:** anything with an `id`, `position` and `size` (`Interactable`) can be aimed at: NPCs and entrances.
+  - **What happens:** each kind decides that itself. For an NPC, it opens its line. For an entrance, it asks its yes/no question.
   - **Typing:** `findTarget` is generic, so each kind gets its own type back and nothing has to cast.
 - **The interactor:**
-  - **Who:** whoever does the reaching (`Interactor { position, facing }`). Each mode's system passes its own: the camera in `world_3d` (with its yaw), and the circle in `instance_3d` once the instance is fully open (`facing: null`, so it reaches all the way round).
+  - **Who:** whoever does the reaching (`Interactor { position, facing, canEnterScenes }`). Each mode's system passes its own: the camera in `world_3d` (with its yaw), and the circle in `instance_3d` once the instance is fully open (`facing: null`, so it reaches all the way round). Only the world's camera can reach entrances.
   - **Ticks:** a tick runs only the mode it *started* in, and the new mode starts on the next one, so a press that changes mode (leaving the 2D scene) can't also interact.
 - **The target:**
   - **Picking it:** every tick, the target is the nearest interactable within `INTERACT_RANGE` (2 units across the floor), and in front (within 45°) when the interactor has a facing.
@@ -420,7 +420,7 @@ This is console-friendly and debuggable.
   - **Close:** Interact or Back closes it. The closing tick returns early, so the same press can't open a new one.
   - **Time:** "time stopped" isn't a flag of its own. It's worked out from `activeSpeech`, so the two can't drift apart.
 - **On screen:**
-  - **Placement:** `GameLoop.render` places the speech bubble and the prompt over the NPC's head (`position.y + size + 0.2`), using the frame's camera: `RenderSystem.pinToViewport` for the bubble, `projectToViewport` for the prompt.
+  - **Placement:** `GameLoop.render` places the speech bubble and the prompt over the NPC's head or the entrance (`position.y + size + 0.2`), using the frame's camera: `RenderSystem.pinToViewport` for the bubble, `projectToViewport` for the prompt.
   - **Hidden:** both hide while paused and in other modes. The prompt also hides while its target is behind the camera.
   - **Pinned:** the bubble never hides for being out of view. It sits on the screen edge nearest the speaker, because the player can't move or look until it closes. Core picks the edge; the overlay keeps the whole box on screen, since only it knows the size.
   - **Drawing:** each is handed to its platform overlay (`SpeechOverlay`, `PromptOverlay`) as plain data (`SpeechView`, `PromptView`), or `null` to hide it, sent once.
@@ -428,7 +428,7 @@ This is console-friendly and debuggable.
 
 ## Scene System
 
-The 2D scene system (more TBD). Entered from Pause → Debug → Enter 2D Scene: the menu closes and publishes `scene_2d_requested`, and `GameLoop` calls `Scene2DSystem.enter`, which only works from `world_3d`. The open door is the way out.
+The 2D scene system (more TBD). Entered by answering Yes at an entrance in the 3D world, or from Pause → Debug → Enter 2D Scene. Either way `scene_2d_requested` names the scene, and `GameLoop` calls `Scene2DSystem.enter`, which only works from `world_3d`. The open door is the way out, back to where you stood.
 
 - **The lane:** you walk along a ring (`INVESTIGATION_ROOM.ring`, 2400 units) and into depth (0 at the back, `depth` at the front). Walking off one end of the ring brings you round to the other. Into depth is slower than across (`SCENE_DEPTH_SPEED`, 0.65×).
 - **Measuring along the ring:** always through `dx` and `wrapX` ([lane.ts](../src/core/lane.ts)), never by subtracting x values, which breaks at the seam. A scene with two ends instead of a ring is planned; that will be a change there, not in every caller.

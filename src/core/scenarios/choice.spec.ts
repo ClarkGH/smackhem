@@ -73,7 +73,7 @@ describe('NPC choice - scenario (stub platform)', () => {
 
         expect(gameState.discrete.activeSpeech).toBeNull();
         expect(speech.lastView).toBeNull();
-        expect(choices).toEqual([{ type: 'choice_made', npcId: 'hostile', optionIndex: 0 }]);
+        expect(choices).toEqual([{ type: 'choice_made', speakerId: 'hostile', optionIndex: 0 }]);
     });
 
     it('confirms No after moving to it, so Yes and No can be told apart', () => {
@@ -82,7 +82,7 @@ describe('NPC choice - scenario (stub platform)', () => {
         press(DOWN);
         press({ interact: true });
 
-        expect(choices).toEqual([{ type: 'choice_made', npcId: 'hostile', optionIndex: 1 }]);
+        expect(choices).toEqual([{ type: 'choice_made', speakerId: 'hostile', optionIndex: 1 }]);
     });
 
     it('treats Back as No, whatever is selected, and that press does nothing else', () => {
@@ -95,7 +95,7 @@ describe('NPC choice - scenario (stub platform)', () => {
         tick(5);
 
         expect(gameState.discrete.activeSpeech).toBeNull();
-        expect(choices).toEqual([{ type: 'choice_made', npcId: 'hostile', optionIndex: 1 }]);
+        expect(choices).toEqual([{ type: 'choice_made', speakerId: 'hostile', optionIndex: 1 }]);
     });
 
     it('can be asked again after saying No', () => {

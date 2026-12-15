@@ -93,7 +93,7 @@ The Debug screen's rows are explained where they're used: Wireframe, Shadows, Sh
 
 - **The mode toggles are temporary.** Eventually world events will start instances and 2D scenes, not buttons:
   - Space/Y (instance) will be freed. Until then Space is fine: it usually means jump, but the game has none.
-  - The 2D scene is only reachable from the Debug menu for now. You leave through its door.
+  - The 2D scene is entered through a door in the 3D world, or from the Debug menu. You leave through its door.
 - **The `pause` intent's name.** It drives the instance toggle, not a pause. Renaming it (e.g. `toggleInstance`) would free "pause" for the real pause menu.
 - **Key remapping (TBD).** Rebinding keys in Settings is planned. Still to settle:
   - **What a binding stores:** the physical key, not the character it types, so a binding survives a change of keyboard layout. The web already matches movement and Interact this way. Prompts still need to show the character printed on the key. Browsers only offer that in some cases, and a desktop build will need its own way. The stored form has to be one that both the web and desktop builds can read.

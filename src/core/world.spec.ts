@@ -1,11 +1,13 @@
-import { describe, it, expect } from 'vitest';
 import {
-    World, CHUNK_SIZE, type Chunk, type Npc,
+    describe, it, expect, vi,
+} from 'vitest';
+import {
+    World, CHUNK_SIZE, type Chunk, type Entrance, type Npc,
 } from './world';
 import { createAABB, type AABB } from './math/aabb';
 
-// A chunk at grid (x, z) with one box, and optionally one NPC
-const chunkAt = (x: number, z: number, options: { hasContent?: boolean; npc?: Npc } = {}): Chunk => {
+// A chunk at grid (x, z) with one box, and optionally one NPC and one entrance
+const chunkAt = (x: number, z: number, options: { hasContent?: boolean; npc?: Npc; entrance?: Entrance } = {}): Chunk => {
     const cx = x * CHUNK_SIZE;
     const cz = z * CHUNK_SIZE;
     return {
@@ -18,8 +20,17 @@ const chunkAt = (x: number, z: number, options: { hasContent?: boolean; npc?: Np
         meshes: [{ mesh: { id: `mesh-${x},${z}` }, transform: { elements: new Float32Array(16) }, color: { x: 0, y: 0, z: 0 } }],
         hasContent: options.hasContent ?? true,
         npcs: options.npc ? [options.npc] : [],
+        entrances: options.entrance ? [options.entrance] : [],
     };
 };
+
+const entranceAt = (id: string, x: number, z: number): Entrance => ({
+    id,
+    position: { x, y: 0, z },
+    size: 1,
+    line: 'Go in?',
+    sceneId: 'debug_home.investigation_room',
+});
 
 const npcAt = (id: string, x: number, z: number): Npc => ({
     id,
@@ -67,6 +78,44 @@ describe('World', () => {
         });
     });
 
+    describe('duplicate ids', () => {
+        const warningsFor = (...chunks: Chunk[]): number => {
+            // Cleared, since spying again in the same test hands back the same spy, old calls and all
+            const warn = vi.spyOn(console, 'warn').mockClear().mockImplementation(() => {});
+            const world = new World();
+            chunks.forEach((chunk) => world.addChunk(chunk));
+            return warn.mock.calls.filter(([message]) => String(message).startsWith('Duplicate')).length;
+        };
+
+        it('warns when an entrance shares an id with an NPC, in its own chunk or another', () => {
+            const npc = npcAt('same', 1, 1);
+            const entrance = entranceAt('same', 2, 2);
+
+            expect(warningsFor(chunkAt(0, 0, { npc, entrance }))).toBe(1);
+            expect(warningsFor(chunkAt(0, 0, { npc }), chunkAt(1, 0, { entrance }))).toBe(1);
+        });
+
+        it('warns when two NPCs in one chunk share an id', () => {
+            const chunk = chunkAt(0, 0, { npc: npcAt('same', 1, 1) });
+            chunk.npcs.push(npcAt('same', 2, 2));
+
+            expect(warningsFor(chunk)).toBe(1);
+        });
+
+        it('warns when two entrances share an id', () => {
+            const first = chunkAt(0, 0, { entrance: entranceAt('same', 1, 1) });
+            const second = chunkAt(1, 0, { entrance: entranceAt('same', 11, 1) });
+
+            expect(warningsFor(first, second)).toBe(1);
+        });
+
+        it('stays quiet for different ids, and for the same chunk loading again', () => {
+            const chunk = chunkAt(0, 0, { npc: npcAt('npc', 1, 1), entrance: entranceAt('entrance', 2, 2) });
+
+            expect(warningsFor(chunk, chunk)).toBe(0);
+        });
+    });
+
     describe('cached lists', () => {
         it('collides with chunk boxes, NPC boxes and walls', () => {
             const world = new World();
@@ -100,6 +149,19 @@ describe('World', () => {
             expect(world.getCollidableAABBs()).toHaveLength(1 + 4);
         });
 
+        it('follows entrances in and out with their chunks', () => {
+            const world = new World();
+            world.addChunk(chunkAt(0, 0, { entrance: entranceAt('a', 1, 1) }));
+            world.addChunk(chunkAt(3, 3, { entrance: entranceAt('b', 31, 31) }));
+            expect(world.getEntrances().map((entrance) => entrance.id)).toEqual(['a', 'b']);
+
+            world.removeChunk('3,3');
+
+            expect(world.getEntrances().map((entrance) => entrance.id)).toEqual(['a']);
+            expect(world.findEntrance('b')).toBeUndefined();
+            expect(world.findEntrance('a')?.id).toBe('a');
+        });
+
         it('hands back the same arrays until a chunk changes, so play ticks rebuild nothing', () => {
             const world = new World();
             world.addChunk(chunkAt(0, 0));
@@ -110,6 +172,7 @@ describe('World', () => {
             expect(world.getCollidableAABBs()[0]).toBe(firstBox);
             expect(world.getVisibleMeshes()).toBe(world.getVisibleMeshes());
             expect(world.getBoundaryWallAABBs()).toBe(world.getBoundaryWallAABBs());
+            expect(world.getEntrances()).toBe(world.getEntrances());
         });
 
         it('ignores removing a chunk that was never added', () => {

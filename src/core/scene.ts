@@ -1,9 +1,11 @@
 import type { GameMode, GameState, SceneId } from './gameState';
 import type { PlayerIntent } from '../services/input';
-import type { TypeSafeEventBus } from './events';
+import type { GameEvent, TypeSafeEventBus } from './events';
 import type { ModeSystem } from './modeSystem';
 import type { Settings } from './settings/settings';
+import type { World } from './world';
 import type { FlagId, Flags, Vec3 } from '../types/common';
+import { YES_OPTION } from './interaction';
 import {
     clearFlag, matchesFlags, setFlag, type FlagMatch,
 } from './flags';
@@ -100,6 +102,11 @@ export const INVESTIGATION_ROOM: Readonly<Scene> = {
 export const SCENES: Readonly<Record<SceneId, Readonly<Scene>>> = {
     'debug_home.investigation_room': INVESTIGATION_ROOM,
 };
+
+// Own keys only: "toString" is in every object
+export const isSceneId = (id: unknown): id is SceneId => (
+    typeof id === 'string' && Object.prototype.hasOwnProperty.call(SCENES, id)
+);
 
 // Drawing and collision both ask this, so the two can't disagree
 export const isShown = (item: Readonly<SceneInteractable>, flags: Readonly<Flags>): boolean => (
@@ -214,12 +221,15 @@ export const fillDrawOrder = (
 };
 
 export class Scene2DSystem implements ModeSystem {
-    // The Debug menu's way in always enters this room, until 1.8 gives each way in its own.
-    // Only enter reads it: once inside, everything reads discrete.sceneId, as RenderSystem does.
-    private readonly entrySceneId: SceneId = INVESTIGATION_ROOM.id;
-
     // Parameter properties: each becomes a private field, e.g. this.settings
-    constructor(private eventBus: TypeSafeEventBus, private settings: Settings) {}
+    constructor(private eventBus: TypeSafeEventBus, private settings: Settings, private world: World) {}
+
+    // Yes at an entrance asks for its scene. Any other answer, or an NPC, does nothing.
+    public answer(event: Extract<GameEvent, { type: 'choice_made' }>): void {
+        if (event.optionIndex !== YES_OPTION) return;
+        const entrance = this.world.findEntrance(event.speakerId);
+        if (entrance) this.eventBus.publish({ type: 'scene_2d_requested', sceneId: entrance.sceneId });
+    }
 
     public update(dt: number, gameState: GameState, intent: PlayerIntent): void {
         const discreteState = gameState.discrete;
@@ -286,7 +296,7 @@ export class Scene2DSystem implements ModeSystem {
     }
 
     // Only from the open world, so never mid-instance
-    public enter(gameState: GameState): void {
+    public enter(gameState: GameState, sceneId: SceneId): void {
         const discreteState = gameState.discrete;
         const interpolatedState = gameState.interpolated;
         if (discreteState.gameMode !== 'world_3d') return;
@@ -306,7 +316,7 @@ export class Scene2DSystem implements ModeSystem {
         interpolatedState.sceneTransitionProgress = 0.0;
 
         // Every entry, or a second visit starts wherever the first one ended. Copied, so walking never moves the spawn.
-        const scene = SCENES[this.entrySceneId];
+        const scene = SCENES[sceneId];
         const { position, facing } = scene.spawn;
         const scenePosition = interpolatedState.scenePosition;
         scenePosition.x = position.x;
@@ -314,6 +324,8 @@ export class Scene2DSystem implements ModeSystem {
         scenePosition.z = position.z;
         discreteState.sceneFacing = facing;
         discreteState.sceneId = scene.id;
+        // The world's last tick picked its own, usually the entrance
+        discreteState.interactTarget = null;
     }
 
     public exit(gameState: GameState): void {

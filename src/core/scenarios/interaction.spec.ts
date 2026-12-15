@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { NpcJSON } from '../chunkLoader';
+import type { EntranceJSON, NpcJSON } from '../chunkLoader';
 import { setFlag } from '../flags';
 import { INVESTIGATION_ROOM, SCENE_PLAYER_HALF } from '../scene';
 import { createDebugSettings } from '../settings/debugSettings';
@@ -290,6 +290,84 @@ describe('NPC speech in the instance - scenario (stub platform)', () => {
         // Its head is below eye level, so down is the way to it
         expect(scenario.speech.lastView?.x).toBeCloseTo(0.5, 3);
         expect(scenario.speech.lastView?.y).toBeCloseTo(1, 6);
+    });
+});
+
+describe('entrances - scenario (stub platform)', () => {
+    const entranceAt = (x: number, z: number): EntranceJSON => ({
+        id: 'door', pos: [x, 0, z], size: 1, line: 'Go in?', sceneId: 'debug_home.investigation_room',
+    });
+
+    const withEntrance = (entrance: EntranceJSON, npcs: NpcJSON[] = []): Scenario => {
+        const scenario = createScenario();
+        scenario.addChunk({ entrances: [entrance], npcs });
+        return scenario;
+    };
+
+    it('shows the prompt, then asks yes or no, opening on Yes', () => {
+        const {
+            gameState, prompt, speech, press, tick,
+        } = withEntrance(entranceAt(0, -1.5));
+        tick();
+        expect(gameState.discrete.interactTarget).toBe('door');
+        expect(prompt.lastView?.x).toBeCloseTo(0.5, 3);
+
+        press({ interact: true });
+
+        expect(gameState.discrete.activeSpeech).toEqual({
+            speakerId: 'door', line: 'Go in?', choice: { options: ['Yes', 'No'], selected: 0 },
+        });
+        expect(speech.lastView?.text).toBe('Go in?');
+        expect(speech.lastView?.x).toBeCloseTo(0.5, 3);
+    });
+
+    it('closes on No and leaves you in the world, ready to ask again', () => {
+        const { gameState: { discrete }, press, tick } = withEntrance(entranceAt(0, -1.5));
+        press({ interact: true });
+        press({ back: true });
+        tick(5);
+
+        expect(discrete.activeSpeech).toBeNull();
+        expect(discrete.gameMode).toBe('world_3d');
+
+        press({ interact: true });
+        expect(discrete.activeSpeech?.speakerId).toBe('door');
+    });
+
+    it.each([
+        ['behind you', 0, 1.5],
+        ['out of reach', 0, -3],
+    ])('ignores one %s', (_where, x, z) => {
+        const { gameState, press } = withEntrance(entranceAt(x, z));
+
+        press({ interact: true });
+
+        expect(gameState.discrete.interactTarget).toBeNull();
+        expect(gameState.discrete.activeSpeech).toBeNull();
+    });
+
+    it.each([
+        ['the entrance', 'door', -1.2, -1.9],
+        ['the NPC', 'npc', -1.9, -1.2],
+    ])('picks %s when it\'s the nearer of the two', (_what, expected, entranceZ, npcZ) => {
+        const { gameState, press } = withEntrance(entranceAt(0.2, entranceZ), [npcAt('npc', -0.2, npcZ)]);
+
+        press({ interact: true });
+
+        expect(gameState.discrete.activeSpeech?.speakerId).toBe(expected);
+    });
+
+    it('can\'t be reached from the instance, where an NPC further off still can', () => {
+        // The circle opens at (0, -3), right beside the entrance
+        const scenario = withEntrance(entranceAt(-1, -3), [npcAt('npc', 2, -3)]);
+        scenario.press({ pause: true });
+        scenario.tick(120);
+        expect(scenario.gameState.discrete.instanceIsActive).toBe(true);
+        expect(scenario.gameState.discrete.interactTarget).toBe('npc');
+
+        scenario.press({ interact: true });
+
+        expect(scenario.gameState.discrete.activeSpeech?.speakerId).toBe('npc');
     });
 });
 

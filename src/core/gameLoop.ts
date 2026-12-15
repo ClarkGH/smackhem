@@ -209,7 +209,7 @@ export class GameLoop {
         this.eventBus = eventBus;
         this.gameState = gameState;
         this.settings = settings ?? createDefaultSettings();
-        this.scene2DSystem = new Scene2DSystem(this.eventBus, this.settings);
+        this.scene2DSystem = new Scene2DSystem(this.eventBus, this.settings, this.world);
         this.debugSettings = debugSettings;
         this.debugOrDefaults = debugSettings ?? createDebugSettings();
         this.menuSystem = new MenuSystem(this.eventBus, this.settings, displayCapabilities, debugSettings);
@@ -264,8 +264,9 @@ export class GameLoop {
         this.overheadOverlays = new OverheadOverlays(this.world, this.renderSystem, speechOverlay, promptOverlay);
 
         this.eventBus.subscribe('quit_to_main_menu_requested', () => this.quitToMainMenu());
-        this.eventBus.subscribe('scene_2d_requested', () => this.scene2DSystem.enter(this.gameState));
+        this.eventBus.subscribe('scene_2d_requested', (event) => this.scene2DSystem.enter(this.gameState, event.sceneId));
         this.eventBus.subscribe('choice_made', (event) => this.battleSystem.answer(event));
+        this.eventBus.subscribe('choice_made', (event) => this.scene2DSystem.answer(event));
         this.eventBus.subscribe('battle_requested', (event) => this.battleSystem.start(this.gameState, event));
         this.eventBus.subscribe('game_over_requested', () => this.enterGameOver());
 
@@ -354,7 +355,7 @@ export class GameLoop {
         if (picked >= 0) {
             discreteState.activeSpeech = null;
             // Listeners decide what an answer means, e.g. BattleSystem.answer starts a hostile NPC's fight
-            this.eventBus.publish({ type: 'choice_made', npcId: speech.speakerId, optionIndex: picked });
+            this.eventBus.publish({ type: 'choice_made', speakerId: speech.speakerId, optionIndex: picked });
             return;
         }
 

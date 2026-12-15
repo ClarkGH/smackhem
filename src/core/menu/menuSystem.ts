@@ -2,6 +2,7 @@ import type { GameState } from '../gameState';
 import type { MenuScreen } from './menu';
 import type { TypeSafeEventBus } from '../events';
 import type { ModeSystem } from '../modeSystem';
+import { INVESTIGATION_ROOM } from '../scene';
 import {
     clamp,
     MENU_TEXT_SCALES,
@@ -378,7 +379,7 @@ export class MenuSystem implements ModeSystem {
             case 'enter_scene_2d':
                 // GameLoop enters the scene on the flush, after the menu has closed
                 this.resume(gameState);
-                this.eventBus.publish({ type: 'scene_2d_requested' });
+                this.eventBus.publish({ type: 'scene_2d_requested', sceneId: INVESTIGATION_ROOM.id });
                 break;
             case 'open_quit_confirm':
                 this.openScreen('quit_confirm');

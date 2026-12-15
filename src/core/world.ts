@@ -1,5 +1,6 @@
 import { MeshHandle } from '../services/renderer';
 import { Mat4, Vec3 } from '../types/common';
+import type { SceneId } from './gameState';
 import { type AABB, createAABB } from './math/aabb';
 
 export type ChunkID = string;
@@ -28,6 +29,15 @@ export interface Npc {
     startsFightOn: 'talk' | 'touch';
 }
 
+// A way into a 2D scene. What you see is an ordinary mesh beside it in the chunk file.
+export interface Entrance {
+    id: string; // unique across NPCs too: interactTarget and speakerId hold either
+    position: Vec3;
+    size: number; // reach, and how high the bubble sits
+    line: string;
+    sceneId: SceneId;
+}
+
 export interface Chunk {
     id: ChunkID;
     bounds: AABB;
@@ -35,9 +45,18 @@ export interface Chunk {
     meshes: StaticMesh[];
     hasContent: boolean; // Either there's map data or a tech demo without boundaries.
     npcs: Npc[];
+    entrances: Entrance[];
     // An empty stand-in for a chunk that couldn't be fetched, to be asked for again (ChunkRetry)
     needsRetry?: boolean;
 }
+
+// Everything in a chunk that interactTarget or speakerId can name
+const placementsIn = (chunk: Chunk): Array<{ kind: 'NPC' | 'entrance'; id: string }> => {
+    const placements: Array<{ kind: 'NPC' | 'entrance'; id: string }> = [];
+    chunk.npcs.forEach(({ id }) => placements.push({ kind: 'NPC', id }));
+    chunk.entrances.forEach(({ id }) => placements.push({ kind: 'entrance', id }));
+    return placements;
+};
 
 export class World {
     private readonly chunks: Map<ChunkID, Chunk> = new Map();
@@ -49,6 +68,8 @@ export class World {
     private readonly visibleMeshes: StaticMesh[] = [];
 
     private readonly visibleNpcs: Npc[] = [];
+
+    private readonly entrances: Entrance[] = [];
 
     private readonly boundaryWalls: AABB[] = [];
 
@@ -62,7 +83,7 @@ export class World {
     }
 
     public addChunk(chunk: Chunk) {
-        this.warnOnDuplicateNpcIds(chunk);
+        this.warnOnDuplicateIds(chunk);
         this.chunks.set(chunk.id, chunk);
         this.rebuild();
     }
@@ -93,6 +114,19 @@ export class World {
         const npcs = this.visibleNpcs;
         for (let i = 0; i < npcs.length; i += 1) {
             if (npcs[i].id === npcId) return npcs[i];
+        }
+        return undefined;
+    }
+
+    public getEntrances(): readonly Entrance[] {
+        return this.entrances;
+    }
+
+    // Undefined once its chunk has unloaded
+    public findEntrance(entranceId: string): Entrance | undefined {
+        const { entrances } = this;
+        for (let i = 0; i < entrances.length; i += 1) {
+            if (entrances[i].id === entranceId) return entrances[i];
         }
         return undefined;
     }
@@ -136,17 +170,22 @@ export class World {
 
     // Placement ids are unique across every chunk (data-formats.md), and saves depend on it:
     // two placements sharing one would be hidden together when either is beaten
-    private warnOnDuplicateNpcIds(chunk: Chunk): void {
+    private warnOnDuplicateIds(chunk: Chunk): void {
+        const placed = placementsIn(chunk);
+        placed.forEach(({ kind, id }, i) => {
+            if (placed.findIndex((other) => other.id === id) < i) {
+                console.warn(`Duplicate ${kind} id "${id}" within chunk ${chunk.id}`);
+            }
+        });
         this.chunks.forEach((loaded) => {
             // The same chunk loading again replaces itself, it doesn't duplicate
             if (loaded.id === chunk.id) return;
-            for (let i = 0; i < chunk.npcs.length; i += 1) {
-                for (let j = 0; j < loaded.npcs.length; j += 1) {
-                    if (chunk.npcs[i].id === loaded.npcs[j].id) {
-                        console.warn(`Duplicate NPC id "${chunk.npcs[i].id}" in chunk ${chunk.id}, already in chunk ${loaded.id}`);
-                    }
+            const taken = placementsIn(loaded);
+            placed.forEach(({ kind, id }) => {
+                if (taken.some((other) => other.id === id)) {
+                    console.warn(`Duplicate ${kind} id "${id}" in chunk ${chunk.id}, already in chunk ${loaded.id}`);
                 }
-            }
+            });
         });
     }
 
@@ -164,6 +203,7 @@ export class World {
     private rebuild(): void {
         this.visibleMeshes.length = 0;
         this.visibleNpcs.length = 0;
+        this.entrances.length = 0;
         this.collidableAABBs.length = 0;
 
         this.chunks.forEach((chunk) => {
@@ -171,6 +211,7 @@ export class World {
             for (let i = 0; i < chunk.npcs.length; i += 1) {
                 if (!this.hiddenNpcIds.has(chunk.npcs[i].id)) this.visibleNpcs.push(chunk.npcs[i]);
             }
+            for (let i = 0; i < chunk.entrances.length; i += 1) this.entrances.push(chunk.entrances[i]);
             for (let i = 0; i < chunk.collisionAABBs.length; i += 1) {
                 const box = chunk.collisionAABBs[i];
                 if (!this.isHiddenNpcBox(chunk, box)) this.collidableAABBs.push(box);

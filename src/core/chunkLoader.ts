@@ -1,7 +1,10 @@
 import type { Renderer } from '../services/renderer';
 import type { ChunkSource } from '../services/chunkSource';
-import type { Chunk, Npc, StaticMesh } from './world';
+import type {
+    Chunk, Entrance, Npc, StaticMesh,
+} from './world';
 import type { Vec3 } from '../types/common';
+import { isSceneId } from './scene';
 import { AABB, createAABB } from './math/aabb';
 import { createTranslationMatrix } from './math/mathHelpers';
 import { CHUNK_SIZE, World } from './world';
@@ -32,6 +35,17 @@ export interface NpcJSON {
 }
 
 /**
+ * JSON representation of an entrance to a 2D scene (from file)
+ */
+export interface EntranceJSON {
+    id: string;
+    pos: number[]; // relative to chunk center, like meshes
+    size: number;
+    line: string;
+    sceneId: string;
+}
+
+/**
  * JSON representation of a chunk (from file)
  */
 export interface ChunkJSON {
@@ -41,11 +55,21 @@ export interface ChunkJSON {
     bounds?: [number, number, number, number, number, number];
     meshes: MeshJSON[];
     npcs?: NpcJSON[];
+    entrances?: EntranceJSON[];
     template?: string; // Phase 2: template reference (future)
 }
 
 // Version 2: inline meshes, no bounds (see docs/data-formats.md)
 const EXPECTED_SCHEMA_VERSION = 2;
+
+// Finite as well as a number: JSON.parse reads 1e999 as Infinity, an endless box nobody could move in
+const allFinite = (values: readonly unknown[]): boolean => values.every((value) => Number.isFinite(value));
+
+// A missing pos or scale is fine, it gets a default. One that's there has to be real numbers.
+const hasUsableNumbers = ({ pos, scale }: MeshJSON): boolean => (
+    (!Array.isArray(pos) || allFinite(pos))
+    && (Array.isArray(scale) ? allFinite(scale) : typeof scale !== 'number' || Number.isFinite(scale))
+);
 
 /**
  * Chunk loader service - converts JSON chunk data into Chunk objects with mesh handles.
@@ -144,15 +168,17 @@ export class ChunkLoader {
         const collisionAABBs: AABB[] = [];
 
         // Batch creation: iterate through all meshes and create them together
-        meshesJSON.forEach((meshJSON) => {
+        meshesJSON.forEach((meshJSON, i) => {
+            if (!meshJSON || !hasUsableNumbers(meshJSON)) {
+                console.warn(`Skipping mesh ${i}: needs to be an object, with only finite numbers in pos and scale`);
+                return;
+            }
             try {
                 const result = this.createMeshFromJSON(meshJSON, chunkCenterX, chunkCenterZ, renderer);
-                if (result) {
-                    meshes.push(result.mesh);
+                meshes.push(result.mesh);
 
-                    if (result.collisionAABB) {
-                        collisionAABBs.push(result.collisionAABB);
-                    }
+                if (result.collisionAABB) {
+                    collisionAABBs.push(result.collisionAABB);
                 }
             } catch (error) {
                 console.error(`Failed to create mesh of type '${meshJSON.type}':`, error);
@@ -165,12 +191,10 @@ export class ChunkLoader {
                 };
                 try {
                     const result = this.createMeshFromJSON(fallbackMesh, chunkCenterX, chunkCenterZ, renderer);
-                    if (result) {
-                        meshes.push(result.mesh);
+                    meshes.push(result.mesh);
 
-                        if (result.collisionAABB) {
-                            collisionAABBs.push(result.collisionAABB);
-                        }
+                    if (result.collisionAABB) {
+                        collisionAABBs.push(result.collisionAABB);
                     }
                 } catch (fallbackError) {
                     console.error('Fallback mesh creation also failed:', fallbackError);
@@ -192,7 +216,7 @@ export class ChunkLoader {
         chunkCenterX: number,
         chunkCenterZ: number,
         renderer: Renderer,
-    ): { mesh: StaticMesh; collisionAABB: AABB | null } | null {
+    ): { mesh: StaticMesh; collisionAABB: AABB | null } {
         // Parse position (relative to chunk center)
         const posArray = Array.isArray(meshJSON.pos) ? meshJSON.pos : [0, 0, 0];
         const worldX = chunkCenterX + (posArray[0] || 0);
@@ -266,8 +290,8 @@ export class ChunkLoader {
             }
 
             default:
-                console.error(`Unknown mesh type: ${(meshJSON as { type: string }).type}`);
-                return null;
+                // createMeshesFromJSON catches this and stands a cube in
+                throw new Error(`Unknown mesh type: ${(meshJSON as { type: string }).type}`);
         }
 
         // Create transform matrix (translation only for now)
@@ -372,6 +396,7 @@ export class ChunkLoader {
             collisionAABBs,
             hasContent: true,
             npcs,
+            entrances: this.createEntrancesFromJSON(chunkJSON.entrances, chunkCenterX, chunkCenterZ),
         };
     }
 
@@ -387,18 +412,21 @@ export class ChunkLoader {
         if (!Array.isArray(npcsJSON)) return npcs;
 
         npcsJSON.forEach((npcJSON, i) => {
+            if (!npcJSON) {
+                console.warn(`Skipping NPC ${i}: it's empty`);
+                return;
+            }
             const {
                 id, sprite, pos, size, line, encounterId, startsFightOn = 'talk',
             } = npcJSON;
             if (typeof id !== 'string' || typeof sprite !== 'string' || typeof line !== 'string'
-                // Finite as well: JSON.parse reads 1e999 as Infinity, an endless box nobody could move in
-                || typeof size !== 'number' || !Number.isFinite(size) || size <= 0 || !Array.isArray(pos)
+                || typeof size !== 'number' || !Number.isFinite(size) || size <= 0 || !Array.isArray(pos) || !allFinite(pos)
                 // Optional, but a broken one would make a hostile NPC quietly friendly
                 || (encounterId !== undefined && typeof encounterId !== 'string')
                 // Optional too. Touch with nothing to fight would be a trigger that can never fire.
                 || (startsFightOn !== 'talk' && startsFightOn !== 'touch')
                 || (startsFightOn === 'touch' && encounterId === undefined)) {
-                console.warn(`Skipping NPC ${i}: needs id, sprite, line, pos, a positive, finite size, a string encounterId if any, `
+                console.warn(`Skipping NPC ${i}: needs id, sprite, line, a pos of finite numbers, a positive, finite size, a string encounterId if any, `
                     + 'and startsFightOn talk or touch (touch only with an encounterId) if any');
                 return;
             }
@@ -426,6 +454,50 @@ export class ChunkLoader {
         });
 
         return npcs;
+    }
+
+    /**
+     * Entrances from JSON, optional. A bad entry is skipped with a warning, the rest still load.
+     * No collision box: the mesh it's placed on already blocks you.
+     */
+    private createEntrancesFromJSON(
+        entrancesJSON: EntranceJSON[] | undefined,
+        chunkCenterX: number,
+        chunkCenterZ: number,
+    ): Entrance[] {
+        const entrances: Entrance[] = [];
+        if (!Array.isArray(entrancesJSON)) return entrances;
+
+        entrancesJSON.forEach((entranceJSON, i) => {
+            if (!entranceJSON) {
+                console.warn(`Skipping entrance ${i}: it's empty`);
+                return;
+            }
+            const {
+                id, pos, size, line, sceneId,
+            } = entranceJSON;
+            if (typeof id !== 'string' || typeof line !== 'string'
+                || typeof size !== 'number' || !Number.isFinite(size) || size <= 0 || !Array.isArray(pos) || !allFinite(pos)
+                || !isSceneId(sceneId)) {
+                console.warn(`Skipping entrance ${i}: needs id, line, a pos of finite numbers, a positive, finite size, `
+                    + `and the sceneId of a scene that exists (got "${sceneId}")`);
+                return;
+            }
+
+            entrances.push({
+                id,
+                position: {
+                    x: chunkCenterX + (pos[0] || 0),
+                    y: pos[1] || 0,
+                    z: chunkCenterZ + (pos[2] || 0),
+                },
+                size,
+                line,
+                sceneId,
+            });
+        });
+
+        return entrances;
     }
 
     /**
@@ -458,6 +530,7 @@ export class ChunkLoader {
             collisionAABBs: [],
             hasContent: false,
             npcs: [],
+            entrances: [],
         };
     }
 }

@@ -11,6 +11,7 @@ const emptyChunk = (id: string): Chunk => ({
     meshes: [],
     hasContent: false,
     npcs: [],
+    entrances: [],
 });
 
 type FinishLoad = () => void;

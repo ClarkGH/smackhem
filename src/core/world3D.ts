@@ -39,7 +39,7 @@ export default class World3DSystem implements ModeSystem {
 
     private readonly proposedMovement: Vec3 = { x: 0, y: 0, z: 0 };
 
-    private readonly playerInteractor: Interactor = { position: { x: 0, y: 0, z: 0 }, facing: 0 };
+    private readonly playerInteractor: Interactor = { position: { x: 0, y: 0, z: 0 }, facing: 0, canEnterScenes: true };
 
     private readonly interactionSystem: InteractionSystem;
 

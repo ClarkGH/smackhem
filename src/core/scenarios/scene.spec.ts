@@ -221,6 +221,90 @@ describe('2D scene entry - scenario (stub platform)', () => {
     });
 });
 
+describe('Entering through an entrance - scenario (stub platform)', () => {
+    const atTheDoor = (sceneId: string = INVESTIGATION_ROOM.id): Scenario => {
+        const scenario = createScenario();
+        scenario.addChunk({
+            entrances: [{
+                id: 'door', pos: [2, 0, -2.5], size: 1, line: 'Go in?', sceneId,
+            }],
+        });
+        // Off the origin and turned, so coming back there isn't just the starting view
+        const { interpolated } = scenario.gameState;
+        interpolated.cameraPosition.x = 2;
+        interpolated.cameraPosition.z = -1;
+        interpolated.cameraYaw = 0.2;
+        interpolated.cameraPitch = 0.1;
+        scenario.tick();
+        expect(scenario.gameState.discrete.interactTarget).toBe('door');
+        return scenario;
+    };
+
+    const sayYes = ({ press, tick }: Scenario): void => {
+        press({ interact: true });
+        press({ interact: true });
+        tick();
+    };
+
+    it('enters on Yes, at the spawn, with nothing left open', () => {
+        const scenario = atTheDoor();
+        const { discrete, interpolated } = scenario.gameState;
+
+        sayYes(scenario);
+
+        expect(discrete.gameMode).toBe('scene_2d');
+        expect(discrete.sceneId).toBe(INVESTIGATION_ROOM.id);
+        expect(discrete.activeSpeech).toBeNull();
+        expect(discrete.interactTarget).toBeNull();
+        expect(interpolated.scenePosition).toEqual(spawn.position);
+    });
+
+    it('stays out on No', () => {
+        const scenario = atTheDoor();
+        scenario.press({ interact: true });
+
+        scenario.press({ back: true });
+        scenario.tick(5);
+
+        expect(scenario.gameState.discrete.gameMode).toBe('world_3d');
+    });
+
+    it('comes back out where you stood, still facing the door, which asks again on its own press', () => {
+        const scenario = atTheDoor();
+        const { discrete, interpolated } = scenario.gameState;
+        const { cameraYaw, cameraPitch } = interpolated;
+        const cameraPosition = { ...interpolated.cameraPosition };
+        sayYes(scenario);
+
+        scenario.leaveScene();
+        scenario.tick(5);
+
+        expect(interpolated).toMatchObject({ cameraPosition, cameraYaw, cameraPitch });
+        expect(discrete.activeSpeech).toBeNull();
+        expect(discrete.interactTarget).toBe('door');
+
+        sayYes(scenario);
+        expect(discrete.gameMode).toBe('scene_2d');
+    });
+
+    it('enters the entrance\'s own scene', () => {
+        // Only one scene exists so far, so this adds a second
+        const rooms = SCENES as Record<string, Scene>;
+        rooms['test.attic'] = { ...INVESTIGATION_ROOM, id: 'test.attic' as Scene['id'], spawn: { position: { x: 50, y: 0, z: 60 }, facing: -1 } };
+        try {
+            const scenario = atTheDoor('test.attic');
+
+            sayYes(scenario);
+
+            expect(scenario.gameState.discrete.sceneId).toBe('test.attic');
+            expect(scenario.gameState.interpolated.scenePosition).toEqual({ x: 50, y: 0, z: 60 });
+            expect(scenario.gameState.discrete.sceneFacing).toBe(-1);
+        } finally {
+            delete rooms['test.attic'];
+        }
+    });
+});
+
 describe('Every scene', () => {
     // Otherwise the floor lines bunch up or gap where the ring joins
     it('has a ring the floor lines divide evenly', () => {

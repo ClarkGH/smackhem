@@ -93,7 +93,7 @@ src/
 │  ├─ lane.spec.ts            # Wrapping, crossing the seam, never the long way
 │  ├─ world3D.ts              # World system: day clock, look, movement and collision
 │  ├─ world3D.spec.ts         # Dawn announced once, pitch clamp, stopping at a wall, camera synced in place
-│  ├─ world.ts                # World and chunking logic, hidden NPCs, duplicate NPC id warning
+│  ├─ world.ts                # World and chunking logic, hidden NPCs, entrances, duplicate id warning
 │  ├─ world.spec.ts           # Boundary walls between chunks, cached mesh/NPC/collision lists
 │  ├─ audio/
 │  │  ├─ audioSystem.ts       # Owns sound handles, turns audio events into AudioService calls

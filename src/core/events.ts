@@ -1,4 +1,4 @@
-import { GameMode } from './gameState';
+import { GameMode, SceneId } from './gameState';
 import { AudioCategory } from '../services/audio';
 import type { EncounterId } from './combat';
 import type { DayPhase } from './lighting/environment';
@@ -23,6 +23,7 @@ export type GameEvent =
     }
     | {
         type: 'scene_2d_requested';
+        sceneId: SceneId;
     }
     | {
         // Published by GameLoop on the tick the time of day crosses into another phase. Only world_3d moves time.
@@ -48,7 +49,7 @@ export type GameEvent =
     }
     | {
         type: 'choice_made';
-        npcId: string;
+        speakerId: string;
         optionIndex: number;
     }
     | {

@@ -119,7 +119,18 @@ When the format changes again: bump `EXPECTED_SCHEMA_VERSION`, update or migrate
 ]
 ```
 
-**Loading never trusts an entry:** an NPC missing a field, or with a size that isn't a positive finite number, is skipped with a warning, and the rest of the chunk still loads. (`JSON.parse` reads `1e999` as `Infinity`, which would be an endless box.)
+- `entrances` (array, optional): Ways into a 2D scene. Each has an `id` (`entrance_<where>_<n>`, unique across NPCs too), `pos`, `size` (its reach), `line` (the yes/no question) and `sceneId`. It isn't drawn and has no collision box, so place a mesh with it, such as a thin black `prism` on a cube:
+
+```json
+"meshes": [
+  { "type": "prism", "pos": [0, 0, 3], "scale": [1.2, 2.2, 0.1], "color": [0, 0, 0] }
+],
+"entrances": [
+  { "id": "entrance_debug_home_1", "pos": [0, 0, 3], "size": 1.2, "line": "PLACEHOLDER: go in?", "sceneId": "debug_home.investigation_room" }
+]
+```
+
+**Loading never trusts an entry:** an empty NPC entry, or one missing a field, with a size that isn't a positive finite number, or with a position that isn't all finite numbers, is skipped with a warning, and the rest of the chunk still loads. Meshes are the same: an empty entry, or a position or scale with anything but finite numbers, is skipped. Entrances too, including one whose `sceneId` doesn't exist. (`JSON.parse` reads `1e999` as `Infinity`, which would be an endless box.)
 
 **Position Adjustment Notes:**
 
@@ -182,7 +193,7 @@ Pure data. No logic. Portable forever.
 
 ### Chunk Loading Behavior
 
-A missing or unreadable file loads as an empty chunk with only a floor. An unknown mesh type becomes a cube, and a bad NPC entry is skipped with a warning. How chunks are streamed and cached is in [Systems](systems.md#chunk-streaming).
+A missing or unreadable file loads as an empty chunk with only a floor. An unknown mesh type becomes a cube, and a bad mesh or NPC entry is skipped with a warning. How chunks are streamed and cached is in [Systems](systems.md#chunk-streaming).
 
 ## Settings (JSON)
 

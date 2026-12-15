@@ -28,7 +28,7 @@ import {
     setHp,
 } from '../combat';
 import { ENCOUNTERS, ENEMY_SHEETS, PARTY_MEMBER_SHEETS } from '../combatSheets';
-import { ENCOUNTER_YES } from '../interaction';
+import { YES_OPTION } from '../interaction';
 import BattleMenu, { isCommandEnabled } from './battleMenu';
 import BattleScreen from './battleScreen';
 import BattleSounds from './battleSounds';
@@ -139,7 +139,7 @@ export default class BattleSystem implements ModeSystem {
      * Published from here, battle_requested is handled on the next flush (one tick after Yes).
      */
     public answer(event: Extract<GameEvent, { type: 'choice_made' }>): void {
-        if (event.optionIndex === ENCOUNTER_YES) this.requestFight(event.npcId);
+        if (event.optionIndex === YES_OPTION) this.requestFight(event.speakerId);
     }
 
     // Walking into a touch NPC (InteractionSystem.findNewContact) asks for its fight, with no question first
