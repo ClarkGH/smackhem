@@ -119,6 +119,24 @@ describe('debug menu - scenario (stub platform)', () => {
         expect(valueOf('HUD')).toBe('Stats');
     });
 
+    it('follows F3 on the HUD row while the Debug screen is open, without saving settings', () => {
+        scenario.click('Debug');
+
+        ['Stats', 'Full', 'Off'].forEach((level) => {
+            scenario.press({ toggleDebugHUD: true });
+            expect(valueOf('HUD')).toBe(level);
+        });
+        expect(settingsChanges).toHaveLength(0);
+    });
+
+    it('keeps the menu closed when F3 is pressed during play', () => {
+        scenario.click('Resume');
+
+        scenario.press({ toggleDebugHUD: true });
+
+        expect(scenario.overlay.lastView).toBeNull();
+    });
+
     it('flips the HUD side on confirm, and the overlay moves', () => {
         scenario.click('Debug');
         step('HUD', 1);

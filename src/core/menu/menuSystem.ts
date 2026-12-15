@@ -326,7 +326,8 @@ export class MenuSystem implements ModeSystem {
         return this.view;
     }
 
-    private markChanged(): void {
+    // Public for F3, which changes the HUD row's value from outside the menu
+    public markChanged(): void {
         this.view = null;
         this.viewChanged = true;
     }

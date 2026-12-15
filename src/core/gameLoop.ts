@@ -381,6 +381,7 @@ export class GameLoop {
         // No DebugSettings in release builds, so F3 does nothing there
         if (intentSnapshot.toggleDebugHUD && this.debugSettings) {
             this.debugSettings.hudLevel = nextHudLevel(this.debugSettings.hudLevel);
+            this.menuSystem.markChanged();
         }
 
         // The instance toggle, not the pause menu, and not while paused, talking, fighting or on game over
