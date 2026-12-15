@@ -24,6 +24,7 @@ import type { DebugSettings } from './core/settings/debugSettings';
 import type { DebugOverlay } from './services/debugOverlay';
 import type { AudioCategory } from './services/audio';
 import type { PlatformServices } from './services/platform';
+import ChunkRetry from './core/chunkRetry';
 import type { ChunkUpdater } from './core/chunkStreamer';
 
 export interface GameSetup {
@@ -95,7 +96,8 @@ export const createGame = async ({
 
     // Chunks around the starting position, before the first frame
     const start = createCamera().position;
-    await updateChunks(world, start, platform.renderer);
+    const chunkRetry = new ChunkRetry();
+    chunkRetry.updateFinished(await updateChunks(world, start, platform.renderer));
     // The chunk streamed around last, compared as plain numbers every frame (M-1)
     let streamedChunkX = World.getChunkIndex(start.x);
     let streamedChunkZ = World.getChunkIndex(start.z);
@@ -117,12 +119,27 @@ export const createGame = async ({
         debugSettings,
     });
 
+    const streamChunks = (retryFailed: boolean): void => {
+        updateChunks(world, gameLoop.getCameraPosition(), platform.renderer, retryFailed)
+            .then((complete) => chunkRetry.updateFinished(complete))
+            .catch((error) => {
+                console.error('Error updating chunks:', error);
+            });
+    };
+
+    // Only where the ground may change: never under a fight, or the instance circle, which could end up inside a solid
+    const canRetryChunks = (): boolean => {
+        const { gameMode } = gameState.discrete;
+        return gameMode === 'world_3d' || gameMode === 'main_menu';
+    };
+
     const frame = (): void => {
         platform.clock.update();
         platform.input.update();
-        gameLoop.update(platform.clock.getDeltaTime());
+        const dt = platform.clock.getDeltaTime();
+        gameLoop.update(dt);
 
-        // Chunk streaming follows the player, only when they enter another chunk.
+        // Chunk streaming follows the player, only when they enter another chunk or a retry is due.
         // Nothing is allocated on the frames in between (no call, no Promise).
         const position = gameLoop.getCameraPosition();
         const chunkX = World.getChunkIndex(position.x);
@@ -130,9 +147,9 @@ export const createGame = async ({
         if (chunkX !== streamedChunkX || chunkZ !== streamedChunkZ) {
             streamedChunkX = chunkX;
             streamedChunkZ = chunkZ;
-            updateChunks(world, position, platform.renderer).catch((error) => {
-                console.error('Error updating chunks:', error);
-            });
+            streamChunks(false);
+        } else if (canRetryChunks() && chunkRetry.isDue(dt)) {
+            streamChunks(true);
         }
 
         gameLoop.render();

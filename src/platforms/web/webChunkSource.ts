@@ -29,17 +29,21 @@ export default class WebChunkSource implements ChunkSource {
         const path = `${this.basePath}${fileX}_${fileZ}.json`;
 
         // Pre-flight check: Does the file exist AND is it actually a JSON file?
-        const fileExists = await fetch(path, { method: 'HEAD' })
-            .then((res) => {
-                const isOk = res.ok;
-                const contentType = res.headers.get('content-type') || '';
-                // If Vite serves an HTML 404 fallback page, the content-type will contain 'text/html'
-                return isOk && contentType.includes('application/json');
-            })
-            .catch(() => false);
-        if (!fileExists) return null;
+        const check = await fetch(path, { method: 'HEAD' });
+        if (!WebChunkSource.hasChunk(check, path)) return null;
 
         const response = await fetch(path);
-        return response.text();
+        return WebChunkSource.hasChunk(response, path) ? response.text() : null;
+    }
+
+    // Throws when the answer says nothing about the file: a server error, or too many requests (429).
+    // Other refusals mean it isn't there, 403 included, which some static hosts send for a missing file
+    private static hasChunk(response: Response, path: string): boolean {
+        if (response.status >= 500 || response.status === 429) {
+            throw new Error(`${path} answered ${response.status}`);
+        }
+        const contentType = response.headers.get('content-type') || '';
+        // If Vite serves an HTML 404 fallback page, the content-type will contain 'text/html'
+        return response.ok && contentType.includes('application/json');
     }
 }

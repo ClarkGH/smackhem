@@ -76,4 +76,68 @@ describe('createChunkStreamer', () => {
         expect(loadedOutside(world, 100)).toEqual([]);
         expect(world.activeChunks.has('100,0')).toBe(true);
     });
+
+    describe('chunks that could not be fetched', () => {
+        // Chunk 0,0 fails until online, then arrives with a 2-unit box in its middle
+        const createFlakyLoad = () => {
+            const state = { online: false, asked: 0 };
+            const load: LoadChunk = async (chunkX, chunkZ) => {
+                const chunk = emptyChunk(World.getChunkID(chunkX, chunkZ));
+                if (chunk.id !== '0,0') return chunk;
+                state.asked += 1;
+                if (!state.online) return { ...chunk, needsRetry: true };
+                return {
+                    ...chunk,
+                    hasContent: true,
+                    bounds: createAABB({ x: -5, y: -1, z: -5 }, { x: 5, y: 5, z: 5 }),
+                    collisionAABBs: [createAABB({ x: -1, y: 0, z: -1 }, { x: 1, y: 2, z: 1 })],
+                };
+            };
+            return { load, state };
+        };
+        const clear = { x: 3, y: 1.6, z: 3 };
+
+        it('replaces the stand-in once a retry succeeds, and says whether any are left', async () => {
+            const world = new World();
+            const renderer = new NullRenderer();
+            const { load, state } = createFlakyLoad();
+            const updateChunks = createChunkStreamer(load);
+
+            expect(await updateChunks(world, clear, renderer)).toBe(false);
+            expect(await updateChunks(world, clear, renderer, true)).toBe(false);
+            state.online = true;
+            expect(await updateChunks(world, clear, renderer, true)).toBe(true);
+
+            expect(world.activeChunks.get('0,0')?.hasContent).toBe(true);
+        });
+
+        it('leaves them alone on an ordinary update, so walking about offline doesn\'t flood the server', async () => {
+            const world = new World();
+            const renderer = new NullRenderer();
+            const { load, state } = createFlakyLoad();
+            const updateChunks = createChunkStreamer(load);
+            await updateChunks(world, clear, renderer);
+
+            expect(await updateChunks(world, inChunk(1), renderer)).toBe(false);
+
+            expect(state.asked).toBe(1);
+        });
+
+        it('never puts a chunk\'s solids on top of the player, who could not move again', async () => {
+            const world = new World();
+            const renderer = new NullRenderer();
+            const { load, state } = createFlakyLoad();
+            const updateChunks = createChunkStreamer(load);
+            const player = { x: 0, y: 1.6, z: 0 };
+            await updateChunks(world, player, renderer);
+            state.online = true;
+
+            expect(await updateChunks(world, player, renderer, true)).toBe(false);
+            expect(world.activeChunks.get('0,0')?.hasContent).toBe(false);
+
+            player.x = 3;
+            expect(await updateChunks(world, player, renderer, true)).toBe(true);
+            expect(world.activeChunks.get('0,0')?.hasContent).toBe(true);
+        });
+    });
 });

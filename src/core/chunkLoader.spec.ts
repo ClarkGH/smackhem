@@ -240,6 +240,41 @@ describe('ChunkLoader.loadChunk', () => {
         expect(chunk.hasContent).toBe(false);
     });
 
+    it('asks again for a chunk it couldn\'t fetch, and keeps it once it arrives', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        let online = false;
+        const { source, fetched } = sourceOf(async () => {
+            if (!online) throw new TypeError('Failed to fetch');
+            return JSON.stringify({ version: 2, id: '0,0', meshes: [SHAPES[0]] });
+        });
+        const loader = new ChunkLoader();
+        const renderer = new NullRenderer();
+
+        const standIn = await loader.loadChunk(source, 0, 0, renderer);
+        online = true;
+        const arrived = await loader.loadChunk(source, 0, 0, renderer);
+        const again = await loader.loadChunk(source, 0, 0, renderer);
+
+        expect(standIn.needsRetry).toBe(true);
+        expect(arrived.hasContent).toBe(true);
+        expect(arrived.needsRetry).toBeFalsy();
+        expect(again).toBe(arrived);
+        expect(fetched).toHaveLength(2);
+    });
+
+    it('asks only once for a broken file, which would be just as broken again', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { source, fetched } = sourceOf(async () => '<!doctype html>');
+        const loader = new ChunkLoader();
+        const renderer = new NullRenderer();
+
+        const first = await loader.loadChunk(source, 0, 0, renderer);
+        await loader.loadChunk(source, 0, 0, renderer);
+
+        expect(first.needsRetry).toBeFalsy();
+        expect(fetched).toHaveLength(1);
+    });
+
     it('asks for each chunk once, and hands back the same one after, stand-ins too', async () => {
         const { source, fetched } = sourceOf(async () => null);
         const loader = new ChunkLoader();

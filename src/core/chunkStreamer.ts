@@ -1,5 +1,8 @@
 import type { Renderer } from '../services/renderer';
 import type { Vec3 } from '../types/common';
+import { PLAYER_HEIGHT, PLAYER_RADIUS } from './camera';
+import { hitsAnyAABB, updatePlayerAABB } from './collision';
+import { createAABB } from './math/aabb';
 import {
     World,
     type Chunk,
@@ -7,15 +10,31 @@ import {
 } from './world';
 
 // Loads and unloads world chunks around a position.
-// Only called when the player enters another chunk, see createGame.
+// Only called when the player enters another chunk, or a retry is due, see createGame.
+// Resolves to false while any loaded chunk still needs a retry. Only retryFailed asks for those again.
 export type ChunkUpdater = (
     world: World,
     playerPosition: Vec3,
     renderer: Renderer,
-) => Promise<void>;
+    retryFailed?: boolean,
+) => Promise<boolean>;
 
 // One chunk, however the platform gets it: core's ChunkLoader from files on the web, generated on the stub
 export type LoadChunk = (chunkX: number, chunkZ: number, renderer: Renderer) => Promise<Chunk>;
+
+const isPlayerInsideSolid = (world: World, playerPosition: Vec3): boolean => {
+    const box = createAABB();
+    updatePlayerAABB(playerPosition, PLAYER_HEIGHT, PLAYER_RADIUS, box);
+    return hitsAnyAABB(box, world.getCollidableAABBs());
+};
+
+// Swaps a retried chunk in for its stand-in, unless its solids would land on the player, who couldn't move again.
+// Checked against the whole world, because a chunk with content also changes the walls around it.
+const replaceStandIn = (world: World, standIn: Chunk, newChunk: Chunk, playerPosition: Vec3): void => {
+    if (newChunk.needsRetry) return;
+    world.addChunk(newChunk);
+    if (isPlayerInsideSolid(world, playerPosition)) world.addChunk(standIn);
+};
 
 /**
  * The chunk updater every platform uses: loads what's missing in the radius, in parallel, and unloads
@@ -33,7 +52,8 @@ export const createChunkStreamer = (loadChunk: LoadChunk): ChunkUpdater => {
         world: World,
         playerPosition: Vec3,
         renderer: Renderer,
-    ): Promise<void> => {
+        retryFailed = false,
+    ): Promise<boolean> => {
         const currentChunk = World.getChunkCoords(playerPosition);
 
         const chunksToLoad = World.getChunksInRadius(
@@ -56,7 +76,9 @@ export const createChunkStreamer = (loadChunk: LoadChunk): ChunkUpdater => {
             const chunkId = World.getChunkID(chunk.x, chunk.z);
 
             // Skip if already loaded or currently loading
-            if (world.activeChunks.has(chunkId) || pendingChunkLoads.has(chunkId)) {
+            const loaded = world.activeChunks.get(chunkId);
+            const isRetry = retryFailed && loaded?.needsRetry;
+            if ((loaded && !isRetry) || pendingChunkLoads.has(chunkId)) {
                 return;
             }
 
@@ -67,7 +89,11 @@ export const createChunkStreamer = (loadChunk: LoadChunk): ChunkUpdater => {
             const loadPromise = loadChunk(chunk.x, chunk.z, renderer)
                 .then((newChunk) => {
                     // Dropped if the player has moved on since it was asked for
-                    if (wantedChunks.has(chunkId)) world.addChunk(newChunk);
+                    if (wantedChunks.has(chunkId)) {
+                        const standIn = world.activeChunks.get(chunkId);
+                        if (standIn) replaceStandIn(world, standIn, newChunk, playerPosition);
+                        else world.addChunk(newChunk);
+                    }
                     pendingChunkLoads.delete(chunkId);
                 })
                 .catch((error) => {
@@ -92,5 +118,7 @@ export const createChunkStreamer = (loadChunk: LoadChunk): ChunkUpdater => {
         chunksToUnload.forEach((chunkId) => {
             world.removeChunk(chunkId);
         });
+
+        return !Array.from(world.activeChunks.values()).some((chunk) => chunk.needsRetry);
     };
 };

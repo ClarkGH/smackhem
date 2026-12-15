@@ -7,7 +7,8 @@ import {
     type Mock,
 } from 'vitest';
 import { createGame, type Game } from './game';
-import type { ChunkUpdater } from './core/chunkStreamer';
+import { ChunkLoader } from './core/chunkLoader';
+import { createChunkStreamer, type ChunkUpdater } from './core/chunkStreamer';
 import { SETTINGS_STORAGE_KEY } from './core/settings/settings';
 import { AMBIENT_BEDS } from './core/audio/modeAudio';
 import createStubPlatform, { createChunkUpdater } from './platforms/stub/stubBootstrap';
@@ -17,6 +18,7 @@ import type NullMenuOverlay from './platforms/stub/nullMenuOverlay';
 import type StubAudioService from './platforms/stub/stubAudioService';
 import type StubDisplay from './platforms/stub/stubDisplay';
 import type MemoryStore from './platforms/stub/memoryStore';
+import type { ChunkSource } from './services/chunkSource';
 import type { PlatformServices } from './services/platform';
 import type { PlayerIntent } from './services/input';
 
@@ -191,6 +193,79 @@ describe('createGame on the stub platform', () => {
 
             expect(updateChunks).toHaveBeenCalledTimes(1);
             expect(updateChunks.mock.calls[0][1]).toEqual(game.gameState.interpolated.cameraPosition);
+        });
+    });
+
+    describe('chunks that could not be fetched', () => {
+        let online: boolean;
+        let fetches: number;
+
+        const chunkAtStart = () => game.world.activeChunks.get('0,0');
+
+        // Lets the loads a frame started finish
+        const settle = () => new Promise((done) => { setTimeout(done, 0); });
+
+        beforeEach(async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            online = false;
+            fetches = 0;
+            const loader = new ChunkLoader();
+            const source: ChunkSource = {
+                fetchChunkJSON: async () => {
+                    fetches += 1;
+                    if (!online) throw new TypeError('Failed to fetch');
+                    return JSON.stringify({ version: 2, id: 'any', meshes: [] });
+                },
+            };
+            game = await createGame({
+                platform,
+                updateChunks: createChunkStreamer((x, z, renderer) => loader.loadChunk(source, x, z, renderer)),
+            });
+            game.frame();
+        });
+
+        it('fills them in by itself once the network is back, even on the main menu', async () => {
+            expect(chunkAtStart()?.hasContent).toBe(false);
+            online = true;
+
+            frames(60);
+            await settle();
+            expect(chunkAtStart()?.hasContent).toBe(false);
+
+            frames(61);
+            await settle();
+            expect(chunkAtStart()?.hasContent).toBe(true);
+
+            // All there, so it stops asking
+            fetches = 0;
+            frames(60 * 60);
+            await settle();
+            expect(fetches).toBe(0);
+        });
+
+        it('keeps trying while it stays offline', async () => {
+            fetches = 0;
+            frames(121);
+            await settle();
+            expect(fetches).toBeGreaterThan(0);
+
+            online = true;
+            frames(241);
+            await settle();
+            expect(chunkAtStart()?.hasContent).toBe(true);
+        });
+
+        it('holds off in the instance, so solids can\'t appear on top of the circle', async () => {
+            press({ interact: true });
+            press({ pause: true });
+            frames(2);
+            expect(game.gameState.discrete.gameMode).toBe('instance_3d');
+            fetches = 0;
+
+            frames(60 * 5);
+            await settle();
+
+            expect(fetches).toBe(0);
         });
     });
 

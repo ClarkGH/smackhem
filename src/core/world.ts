@@ -35,6 +35,8 @@ export interface Chunk {
     meshes: StaticMesh[];
     hasContent: boolean; // Either there's map data or a tech demo without boundaries.
     npcs: Npc[];
+    // An empty stand-in for a chunk that couldn't be fetched, to be asked for again (ChunkRetry)
+    needsRetry?: boolean;
 }
 
 export class World {

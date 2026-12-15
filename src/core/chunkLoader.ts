@@ -57,21 +57,31 @@ const EXPECTED_SCHEMA_VERSION = 2;
  * - Keep loaded chunks, so walking back into one reuses it (loadChunk)
  */
 export class ChunkLoader {
-    // Every chunk loadChunk has made, empty stand-ins too, for the whole session
+    // Every chunk loadChunk has settled, empty stand-ins too, for the whole session
     private readonly chunks: Map<string, Chunk> = new Map();
 
     /**
      * A chunk by coordinates: from the platform's file, or an empty floor when there's none or it can't be read.
-     * A stand-in is kept like a real chunk, so a missing or broken file is only asked for once.
+     * A missing or broken file's stand-in is kept like a real chunk, so it's only asked for once.
+     * One that couldn't be fetched isn't kept: it's marked needsRetry, and the next call asks again.
      */
     public async loadChunk(source: ChunkSource, chunkX: number, chunkZ: number, renderer: Renderer): Promise<Chunk> {
         const chunkId = World.getChunkID(chunkX, chunkZ);
         const kept = this.chunks.get(chunkId);
         if (kept) return kept;
 
+        let jsonText: string | null;
+        try {
+            jsonText = await source.fetchChunkJSON(chunkX, chunkZ);
+        } catch (error) {
+            console.error(`Couldn't fetch chunk ${chunkId}, will ask again:`, error);
+            const standIn = this.createEmptyChunk(chunkX, chunkZ, renderer);
+            standIn.needsRetry = true;
+            return standIn;
+        }
+
         let chunk: Chunk;
         try {
-            const jsonText = await source.fetchChunkJSON(chunkX, chunkZ);
             if (jsonText === null) {
                 chunk = this.createEmptyChunk(chunkX, chunkZ, renderer);
             } else {

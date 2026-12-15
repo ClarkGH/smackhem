@@ -100,7 +100,7 @@ StaticMesh {
 
 - Missing chunk files: System creates empty fallback chunk (floor plane only)
 - Invalid JSON: Logs error and creates empty fallback chunk
-- Network errors: Falls back to empty chunk creation
+- Network and server errors: an empty fallback chunk stands in, and the chunk is asked for again after 2 seconds, then at doubling waits up to 30. It isn't swapped in on top of the player, or during fights and instances.
 
 This works identically on:
 
@@ -112,7 +112,7 @@ This works identically on:
 
 Nothing is freed when a chunk unloads, and that is deliberate for now. Two caches keep everything:
 - **Renderer mesh cache:** keyed by shape and size (`cube_1`, `plane_10`, …). Chunks share these meshes.
-- **`ChunkLoader`'s kept chunks** (core, one per game's chunk updater): every chunk ever loaded, empty stand-ins for missing or broken files included, so walking back is instant and a bad file is only fetched once.
+- **`ChunkLoader`'s kept chunks** (core, one per game's chunk updater): every chunk ever loaded, empty stand-ins for missing or broken files included, so walking back is instant and a bad file is only fetched once. Chunks that couldn't be fetched aren't kept.
 
 So GPU memory grows with the number of *distinct shape sizes*, not with how much the player walks, and memory overall grows with the number of chunks visited. With the current hand-made map this is tiny.
 

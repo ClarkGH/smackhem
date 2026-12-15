@@ -65,6 +65,8 @@ src/
 │  ├─ camera.spec.ts          # Flat move directions and the camera matrix, filled in place
 │  ├─ chunkLoader.ts          # Chunk JSON parsing and mesh creation, loading through a ChunkSource, kept chunks
 │  ├─ chunkLoader.spec.ts     # Mesh placement and collision per shape, schema version, NPCs, loadChunk's fallbacks
+│  ├─ chunkRetry.ts           # When to ask again for chunks that couldn't be fetched: one timer, longer waits each time
+│  ├─ chunkRetry.spec.ts      # Doubling waits, the limit, starting over once everything has loaded
 │  ├─ chunkStreamer.ts        # Loads and unloads chunks around the player, for every platform; ChunkUpdater
 │  ├─ chunkStreamer.spec.ts   # Chunk streaming when loads finish out of order
 │  ├─ collision.ts            # Collision logic
