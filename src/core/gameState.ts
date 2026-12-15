@@ -1,4 +1,4 @@
-import type { Vec3 } from '../types/common';
+import type { Flags, Vec3 } from '../types/common';
 import type { BattleState } from './battle/battle';
 import type { EnemySheetId } from './combat';
 import { PLAYER_HEIGHT } from './camera';
@@ -6,12 +6,6 @@ import type { SceneFacing } from './scene';
 
 // A union while scenes are hard-coded, so a typo is a compile error. Always <area>.<room> (scene spike, Naming).
 export type SceneId = 'debug_home.investigation_room';
-
-// Game-wide: any mode sets and reads them, so a flag set in a 2D zone can change a 3D NPC.
-// A union while content is hard-coded, so a typo is a compile error. <area>.<name>: flags belong to their area.
-export type FlagId = 'debug_home.has_key' | 'debug_home.unlocked';
-// Only true is stored: a cleared flag is deleted, so "not set" has one form and a save never holds false
-export type Flags = Partial<Record<FlagId, true>>;
 
 export interface InterpolatedState {
     cameraPosition: Vec3;

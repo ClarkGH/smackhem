@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Flags } from './gameState';
+import type { Flags } from '../types/common';
 import { clearFlag, hasFlag, setFlag } from './flags';
 
 describe('flags', () => {

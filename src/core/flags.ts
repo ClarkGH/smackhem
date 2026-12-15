@@ -1,4 +1,4 @@
-import type { FlagId, Flags } from './gameState';
+import type { FlagId, Flags } from '../types/common';
 
 export const hasFlag = (flags: Readonly<Flags>, id: FlagId): boolean => flags[id] === true;
 

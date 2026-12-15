@@ -1,4 +1,4 @@
-import type { Vec3 } from '../types/common';
+import type { Flags, Vec3 } from '../types/common';
 
 export type SaveSlot = 'auto' | 'save_point';
 
@@ -15,8 +15,7 @@ export interface SaveData {
         simulationTime: number;
         timeOfDay: number;
     };
-    // Event/quest flags, empty until the flag system exists
-    flags: Record<string, boolean>;
+    flags: Flags;
 }
 
 export interface SaveSlotInfo {
