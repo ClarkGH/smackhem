@@ -95,7 +95,7 @@ Each `scene_2d` frame, in `RenderSystem`:
 3. `fillRect` the game area black.
 4. `clipToRect` the game area. Every draw after it this frame stays inside, fills included.
 5. The floor: a line across the lane every `SCENE_MARKER_SPACING` (100), placed through `dx` so they run on across the ring's seam, and the lane's back and front edges. Walking left and right scrolls them under you.
-6. The scene's sprites.
+6. Everything standing in the lane, you included, back to front by depth. Until the 0.5.0 sprites, interactables are flat gray boxes.
 
 **The clip's rules:**
 

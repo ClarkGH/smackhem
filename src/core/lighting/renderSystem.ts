@@ -12,10 +12,11 @@ import { getSpriteId, isDefeated } from '../combat';
 import type { DebugSettings } from '../settings/debugSettings';
 import { World } from '../world';
 import EnvironmentSystem from './environment';
-import { Vec3, Mat4 } from '../../types/common';
+import { Vec3, Mat4, Flags } from '../../types/common';
 import { getCameraMatrixInto, INSTANCE_CHARACTER_SIZE } from '../camera';
 import {
-    SCENES, SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_HEIGHT_PX, SCENE_SPRITE_SIZE, SCENE_WIDTH_PX, type Scene,
+    SCENES, SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_HEIGHT_PX, SCENE_ORDER_PLAYER, SCENE_SPRITE_SIZE, SCENE_WIDTH_PX,
+    fillDrawOrder, type LaneBox, type Scene,
 } from '../scene';
 import { dx } from '../lane';
 import {
@@ -28,6 +29,8 @@ export const SCENE_BACK_Y = 360;
 export const SCENE_MARKER_SPACING = 100;
 export const SCENE_MARKER_WIDTH = 2;
 const SCENE_MARKER_COLOR: Readonly<Vec3> = { x: 0.25, y: 0.25, z: 0.25 };
+// One color for every placeholder until the 0.5.0 sprites
+const SCENE_PLACEHOLDER_COLOR: Readonly<Vec3> = { x: 0.7, y: 0.7, z: 0.7 };
 
 // The sky colors copied from the palette each frame, listed once rather than every frame (M-1)
 const SKY_COLOR_FIELDS = ['horizon', 'upper', 'zenith', 'glow', 'cloudLight', 'cloudMid', 'cloudShadow'] as const;
@@ -49,6 +52,9 @@ export default class RenderSystem {
     private readonly sceneSpriteTransform: Mat4;
 
     private readonly sceneOrthoProj: Mat4;
+
+    // Item indices back to front, SCENE_ORDER_PLAYER for you. Refilled each frame (M-1)
+    private readonly sceneOrder: number[] = [];
 
     // Billboard facing, handed to the renderer, which copies it (M-1)
     private readonly billboardNormal: Vec3 = { x: 0, y: 0, z: 1 };
@@ -270,6 +276,57 @@ export default class RenderSystem {
             .catch((error) => { console.error(`Failed to load billboard texture '${assetId}':`, error); });
     }
 
+    // Everything standing in the lane, you included, back to front by z
+    private drawSceneStanding(
+        scene: Readonly<Scene>,
+        flags: Readonly<Flags>,
+        position: Readonly<Vec3>,
+        texture: TextureHandle | null,
+    ): void {
+        const order = this.sceneOrder;
+        fillDrawOrder(order, scene, flags, position.z);
+        for (let i = 0; i < order.length; i += 1) {
+            const entry = order[i];
+            if (entry === SCENE_ORDER_PLAYER) {
+                if (texture) this.drawScenePlayer(texture, position);
+            } else {
+                this.drawSceneBox(scene.interactables[entry].box, position.x, scene.ring);
+            }
+        }
+    }
+
+    // Flat and front-on: its bottom edge sits at its front face, where collision stops you
+    private drawSceneBox(box: Readonly<LaneBox>, cameraX: number, ring: number): void {
+        const { center, half } = box;
+        const middle = SCENE_WIDTH_PX / 2;
+        const offset = dx(center.x, cameraX, ring);
+        // Any part on screen: the clip trims the rest
+        if (Math.abs(offset) > middle + half.x) return;
+        this.renderer.fillRect?.(
+            middle + offset - half.x,
+            SCENE_BACK_Y + center.z + half.z - (center.y + half.y),
+            half.x * 2,
+            half.y * 2,
+            SCENE_PLACEHOLDER_COLOR,
+        );
+    }
+
+    private drawScenePlayer(texture: TextureHandle, position: Readonly<Vec3>): void {
+        const spriteSize = SCENE_SPRITE_SIZE;
+        const m = this.sceneSpriteTransform.elements;
+        m[0] = spriteSize; m[1] = 0; m[2] = 0; m[3] = 0;
+        m[4] = 0; m[5] = spriteSize; m[6] = 0; m[7] = 0;
+        m[8] = 0; m[9] = 0; m[10] = 1; m[11] = 0;
+        // The camera follows you along x, so you're always in the middle: what scrolls is everything else.
+        // The quad is centered on its position, so its middle sits half a sprite above the feet.
+        m[12] = SCENE_WIDTH_PX / 2;
+        m[13] = SCENE_BACK_Y + position.z - position.y - spriteSize / 2;
+        m[14] = -0.5; m[15] = 1;
+
+        matrixMultiplyInto(this.sceneOrthoProj, this.sceneSpriteTransform, this.sceneSpriteMVP);
+        this.renderer.drawScreenQuad(texture, this.sceneSpriteMVP);
+    }
+
     // Lines across the lane every SCENE_MARKER_SPACING, placed through dx so they run on across the seam, then the back and front edges
     private drawSceneFloor(scene: Readonly<Scene>, cameraX: number): void {
         const middle = SCENE_WIDTH_PX / 2;
@@ -381,23 +438,10 @@ export default class RenderSystem {
             this.renderer.fillRect?.(0, 0, SCENE_WIDTH_PX, SCENE_HEIGHT_PX, SCENE_GAME_AREA_COLOR);
             // After the clear and the fill, which cover the bezel: everything from here stays inside the game area
             this.renderer.clipToRect?.(0, 0, SCENE_WIDTH_PX, SCENE_HEIGHT_PX);
-            if (discreteState.sceneId) this.drawSceneFloor(SCENES[discreteState.sceneId], interpolatedState.scenePosition.x);
-
-            if (partyMemberTexture1) {
-                const spriteSize = SCENE_SPRITE_SIZE;
-                const m = this.sceneSpriteTransform.elements;
-                m[0] = spriteSize; m[1] = 0; m[2] = 0; m[3] = 0;
-                m[4] = 0; m[5] = spriteSize; m[6] = 0; m[7] = 0;
-                m[8] = 0; m[9] = 0; m[10] = 1; m[11] = 0;
-                // The camera follows you along x, so you're always in the middle: what scrolls is everything else.
-                // The quad is centered on its position, so its middle sits half a sprite above the feet.
-                const { scenePosition } = interpolatedState;
-                m[12] = SCENE_WIDTH_PX / 2;
-                m[13] = SCENE_BACK_Y + scenePosition.z - scenePosition.y - spriteSize / 2;
-                m[14] = -0.5; m[15] = 1;
-
-                matrixMultiplyInto(this.sceneOrthoProj, this.sceneSpriteTransform, this.sceneSpriteMVP);
-                this.renderer.drawScreenQuad(partyMemberTexture1, this.sceneSpriteMVP);
+            if (discreteState.sceneId) {
+                const scene = SCENES[discreteState.sceneId];
+                this.drawSceneFloor(scene, interpolatedState.scenePosition.x);
+                this.drawSceneStanding(scene, discreteState.flags, interpolatedState.scenePosition, partyMemberTexture1);
             }
         } else {
             const aspect = this.getAspectRatio();

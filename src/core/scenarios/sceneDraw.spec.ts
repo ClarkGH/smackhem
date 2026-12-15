@@ -10,9 +10,12 @@ import { createScenario, type Scenario } from '../../testing/scenario';
 import { createDebugSettings } from '../settings/debugSettings';
 import { projectPointInto } from '../math/mathHelpers';
 import {
-    INVESTIGATION_ROOM, SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_WIDTH_PX, SCENE_HEIGHT_PX, SCENE_SPRITE_SIZE,
+    INVESTIGATION_ROOM, SCENES, SCENE_BEZEL_COLOR, SCENE_GAME_AREA_COLOR, SCENE_WIDTH_PX, SCENE_HEIGHT_PX, SCENE_SPRITE_SIZE,
+    type Scene,
 } from '../scene';
+import type { SceneId } from '../gameState';
 import { SCENE_BACK_Y, SCENE_MARKER_WIDTH } from '../lighting/renderSystem';
+import { setFlag } from '../flags';
 
 type Draw =
     | { kind: 'clear'; r: number; g: number; b: number; a: number }
@@ -266,6 +269,112 @@ describe('Drawing the scene - scenario (stub platform)', () => {
             expect(youAt).toBeGreaterThan(-1);
             expect(order.indexOf('line')).toBeGreaterThan(clipAt);
             expect(order.lastIndexOf('line')).toBeLessThan(youAt);
+        });
+    });
+
+    describe('the room\'s interactables', () => {
+        // Placeholder boxes, told apart by size: x and y are the top-left, in the game area's units.
+        // The bottom edge sits at the box's front face (center.z + half.z), where collision stops you.
+        const DOOR = {
+            x: 76, y: 304, width: 48, height: 96,
+        };
+        const KEY = {
+            x: 688, y: 448, width: 24, height: 24,
+        };
+        const isRect = (
+            draw: { x: number; y: number; width: number; height: number },
+            rect: typeof DOOR,
+        ): boolean => draw.x === rect.x && draw.y === rect.y && draw.width === rect.width && draw.height === rect.height;
+
+        // What one frame draws, in order: 'door', 'key', 'line', 'you' or 'fill'
+        const orderAt = async (z: number): Promise<string[]> => {
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+            scenario.enterScene();
+            scenario.gameState.interpolated.scenePosition.z = z;
+            const order: string[] = [];
+            vi.spyOn(scenario.renderer, 'drawScreenQuad').mockImplementation(() => { order.push('you'); });
+            vi.spyOn(scenario.renderer, 'fillRect').mockImplementation((x, y, width, height) => {
+                const rect = {
+                    x, y, width, height,
+                };
+                if (isRect(rect, DOOR)) order.push('door');
+                else if (isRect(rect, KEY)) order.push('key');
+                else order.push(height === INVESTIGATION_ROOM.depth ? 'line' : 'fill');
+            });
+            scenario.tick();
+            return order;
+        };
+
+        it('draws the door and the key where they stand, seen from the spawn', () => {
+            scenario.enterScene();
+            const draws = recordDraws(scenario);
+
+            scenario.tick();
+
+            const rects = draws.flatMap((draw) => (draw.kind === 'fillRect' ? [draw] : []));
+            expect(rects.filter((draw) => isRect(draw, DOOR))).toHaveLength(1);
+            expect(rects.filter((draw) => isRect(draw, KEY))).toHaveLength(1);
+        });
+
+        it('stops drawing the key once you have it, and keeps drawing the door', () => {
+            scenario.enterScene();
+            setFlag(scenario.gameState.discrete.flags, 'debug_home.has_key');
+            const draws = recordDraws(scenario);
+
+            scenario.tick();
+
+            const rects = draws.flatMap((draw) => (draw.kind === 'fillRect' ? [draw] : []));
+            expect(rects.some((draw) => isRect(draw, KEY))).toBe(false);
+            expect(rects.filter((draw) => isRect(draw, DOOR))).toHaveLength(1);
+        });
+
+        it('draws them over the floor lines', async () => {
+            const order = await orderAt(INVESTIGATION_ROOM.spawn.position.z);
+
+            expect(order.indexOf('door')).toBeGreaterThan(order.lastIndexOf('line'));
+            expect(order.indexOf('key')).toBeGreaterThan(order.lastIndexOf('line'));
+        });
+
+        it('draws the door, at the back, before you', async () => {
+            const order = await orderAt(INVESTIGATION_ROOM.spawn.position.z);
+
+            expect(order.indexOf('door')).toBeGreaterThan(-1);
+            expect(order.indexOf('door')).toBeLessThan(order.indexOf('you'));
+        });
+
+        it('draws the key behind you when you stand in front of it, and over you when you stand behind it', async () => {
+            const inFront = await orderAt(150);
+            expect(inFront.indexOf('key')).toBeGreaterThan(-1);
+            expect(inFront.indexOf('key')).toBeLessThan(inFront.indexOf('you'));
+            vi.restoreAllMocks();
+
+            const behind = await orderAt(50);
+            expect(behind.indexOf('key')).toBeGreaterThan(behind.indexOf('you'));
+        });
+
+        // The room's own boxes are far from the seam, so this swaps in a test room with one just past it
+        it('places a box through dx, so one just across the ring\'s seam is drawn beside you', () => {
+            const rooms = SCENES as Record<SceneId, Scene>;
+            const room = rooms['debug_home.investigation_room'];
+            rooms['debug_home.investigation_room'] = {
+                ...room,
+                interactables: [{
+                    id: 'seam_test.box', box: { center: { x: 30, y: 12, z: 100 }, half: { x: 12, y: 12, z: 12 } },
+                }],
+            };
+            try {
+                scenario.enterScene();
+                // 50 units before the box, the short way round
+                scenario.gameState.interpolated.scenePosition.x = room.ring - 20;
+                const draws = recordDraws(scenario);
+
+                scenario.tick();
+
+                const rects = draws.flatMap((draw) => (draw.kind === 'fillRect' && draw.width === 24 && draw.height === 24 ? [draw] : []));
+                expect(rects.map(({ x, y }) => ({ x, y }))).toEqual([{ x: SCENE_WIDTH_PX / 2 + 50 - 12, y: 448 }]);
+            } finally {
+                rooms['debug_home.investigation_room'] = room;
+            }
         });
     });
 

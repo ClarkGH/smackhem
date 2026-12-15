@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { Flags } from '../types/common';
-import { clearFlag, hasFlag, setFlag } from './flags';
+import {
+    clearFlag, hasFlag, matchesFlags, setFlag,
+} from './flags';
 
 describe('flags', () => {
     it('reads a flag that was never set as not set', () => {
@@ -43,5 +45,34 @@ describe('flags', () => {
         setFlag(flags, 'debug_home.has_key');
 
         expect(flags).toEqual({ 'debug_home.has_key': true });
+    });
+});
+
+describe('matchesFlags', () => {
+    it('always matches an empty match, set flags or not', () => {
+        expect(matchesFlags({}, {})).toBe(true);
+        expect(matchesFlags({ 'debug_home.has_key': true }, {})).toBe(true);
+    });
+
+    it('needs every required flag set', () => {
+        const match = { requires: ['debug_home.has_key', 'debug_home.unlocked'] } as const;
+
+        expect(matchesFlags({ 'debug_home.has_key': true }, match)).toBe(false);
+        expect(matchesFlags({ 'debug_home.has_key': true, 'debug_home.unlocked': true }, match)).toBe(true);
+    });
+
+    it('needs every excluded flag unset', () => {
+        const match = { excludes: ['debug_home.has_key', 'debug_home.unlocked'] } as const;
+
+        expect(matchesFlags({}, match)).toBe(true);
+        expect(matchesFlags({ 'debug_home.unlocked': true }, match)).toBe(false);
+    });
+
+    it('needs both halves when a match has both', () => {
+        const match = { requires: ['debug_home.has_key'], excludes: ['debug_home.unlocked'] } as const;
+
+        expect(matchesFlags({ 'debug_home.has_key': true }, match)).toBe(true);
+        expect(matchesFlags({ 'debug_home.has_key': true, 'debug_home.unlocked': true }, match)).toBe(false);
+        expect(matchesFlags({}, match)).toBe(false);
     });
 });

@@ -7,10 +7,13 @@ import {
 import { createScenario, type Scenario } from '../../testing/scenario';
 import { createDebugSettings } from '../settings/debugSettings';
 import {
-    INVESTIGATION_ROOM, SCENES, SCENE_DEPTH_SPEED, SCENE_SPEED, SCENE_SPRITE_SIZE, SCENE_WIDTH_PX,
+    INVESTIGATION_ROOM, SCENES, SCENE_DEPTH_SPEED, SCENE_ORDER_PLAYER, SCENE_PLAYER_HALF, SCENE_SPEED, SCENE_SPRITE_SIZE,
+    SCENE_WIDTH_PX, blockedAt, fillDrawOrder, isShown, type Scene,
 } from '../scene';
 import { SCENE_MARKER_SPACING } from '../lighting/renderSystem';
 import { dx, wrapX } from '../lane';
+import { clearFlag, setFlag } from '../flags';
+import type { Flags } from '../../types/common';
 
 const { ring, depth, spawn } = INVESTIGATION_ROOM;
 
@@ -176,6 +179,33 @@ describe('Every scene', () => {
             expect(scene.id).toBe(id);
         });
     });
+
+    // Spawning inside a box would let you walk through everything until you stepped clear
+    it('spawns you clear of every box', () => {
+        Object.values(SCENES).forEach((scene) => {
+            expect(blockedAt(scene, {}, scene.spawn.position.x, scene.spawn.position.z)).toBe(false);
+        });
+    });
+
+    it('gives each interactable its own id', () => {
+        Object.values(SCENES).forEach((scene) => {
+            const ids = scene.interactables.map((item) => item.id);
+            expect(new Set(ids).size).toBe(ids.length);
+        });
+    });
+
+    // Phase 1 has no height: everything stands on the floor, inside the lane
+    it('stands every interactable on the floor, inside the ring and the lane\'s depth', () => {
+        Object.values(SCENES).forEach((scene) => {
+            scene.interactables.forEach(({ box: { center, half } }) => {
+                expect(center.x).toBeGreaterThanOrEqual(0);
+                expect(center.x).toBeLessThan(scene.ring);
+                expect(center.y - half.y).toBe(0);
+                expect(center.z - half.z).toBeGreaterThanOrEqual(0);
+                expect(center.z + half.z).toBeLessThanOrEqual(scene.depth);
+            });
+        });
+    });
 });
 
 describe('The investigation room', () => {
@@ -190,5 +220,186 @@ describe('The investigation room', () => {
         expect(spawn.position.y).toBe(0);
         expect(spawn.position.z).toBeGreaterThanOrEqual(0);
         expect(spawn.position.z).toBeLessThanOrEqual(depth);
+    });
+
+    it('always shows something with no shownWhen', () => {
+        const door = INVESTIGATION_ROOM.interactables.find((item) => item.id === 'debug_home.locked_door');
+
+        expect(door?.shownWhen).toBeUndefined();
+        expect(isShown(door!, {})).toBe(true);
+        expect(isShown(door!, { 'debug_home.has_key': true, 'debug_home.unlocked': true })).toBe(true);
+    });
+
+    it('keeps the key gone once picked up, even after unlocking uses it up', () => {
+        const key = INVESTIGATION_ROOM.interactables.find((item) => item.id === 'debug_home.key')!;
+        const flags: Flags = {};
+        expect(isShown(key, flags)).toBe(true);
+
+        setFlag(flags, 'debug_home.has_key');
+        expect(isShown(key, flags)).toBe(false);
+
+        setFlag(flags, 'debug_home.unlocked');
+        clearFlag(flags, 'debug_home.has_key');
+        expect(isShown(key, flags)).toBe(false);
+    });
+});
+
+describe('fillDrawOrder', () => {
+    const standingAt = (id: string, z: number) => ({
+        id, box: { center: { x: 1200, y: 10, z }, half: { x: 10, y: 10, z: 10 } },
+    });
+    // Out of z order on purpose, and one hidden until has_key
+    const scene: Scene = {
+        ...INVESTIGATION_ROOM,
+        interactables: [
+            standingAt('back_to_front.c', 150),
+            { ...standingAt('back_to_front.a', 50), shownWhen: { requires: ['debug_home.has_key'] } },
+            standingAt('back_to_front.b', 100),
+        ],
+    };
+
+    it('lists shown items and you back to front by z', () => {
+        const out: number[] = [];
+
+        fillDrawOrder(out, scene, { 'debug_home.has_key': true }, 0);
+
+        expect(out).toEqual([SCENE_ORDER_PLAYER, 1, 2, 0]);
+    });
+
+    it('leaves hidden items out', () => {
+        const out: number[] = [];
+
+        fillDrawOrder(out, scene, {}, 120);
+
+        expect(out).toEqual([2, SCENE_ORDER_PLAYER, 0]);
+    });
+
+    it('puts you in front of an item at the same depth', () => {
+        const out: number[] = [];
+
+        fillDrawOrder(out, scene, {}, 100);
+
+        expect(out).toEqual([2, SCENE_ORDER_PLAYER, 0]);
+    });
+
+    it('refills the same array, with nothing left over from the last frame', () => {
+        const out = [7, 7, 7, 7, 7, 7];
+
+        fillDrawOrder(out, scene, {}, 0);
+        const first = out;
+        fillDrawOrder(out, scene, {}, 200);
+
+        expect(out).toBe(first);
+        expect(out).toEqual([2, 0, SCENE_ORDER_PLAYER]);
+    });
+});
+
+describe('blockedAt', () => {
+    const post = { x: 10, y: 10, z: 100 };
+    const half = { x: 10, y: 10, z: 10 };
+    const scene: Scene = {
+        ...INVESTIGATION_ROOM,
+        interactables: [
+            { id: 'blocked_at.post', box: { center: post, half } },
+            {
+                id: 'blocked_at.hidden',
+                box: { center: { x: 1200, y: 10, z: 100 }, half },
+                shownWhen: { requires: ['debug_home.has_key'] },
+            },
+        ],
+    };
+    const reachX = half.x + SCENE_PLAYER_HALF.x;
+    const reachZ = half.z + SCENE_PLAYER_HALF.z;
+
+    it('blocks your box where it overlaps an item\'s', () => {
+        expect(blockedAt(scene, {}, post.x, post.z)).toBe(true);
+        expect(blockedAt(scene, {}, post.x + reachX - 1, post.z)).toBe(true);
+        expect(blockedAt(scene, {}, post.x, post.z + reachZ - 1)).toBe(true);
+    });
+
+    it('lets your box touch an item without being blocked', () => {
+        expect(blockedAt(scene, {}, post.x + reachX, post.z)).toBe(false);
+        expect(blockedAt(scene, {}, post.x, post.z - reachZ)).toBe(false);
+    });
+
+    // Plain subtraction would put the post a whole ring away
+    it('blocks across the ring\'s seam', () => {
+        expect(blockedAt(scene, {}, scene.ring - 5, post.z)).toBe(true);
+    });
+
+    it('never blocks on a hidden item', () => {
+        expect(blockedAt(scene, {}, 1200, 100)).toBe(false);
+        expect(blockedAt(scene, { 'debug_home.has_key': true }, 1200, 100)).toBe(true);
+    });
+});
+
+describe('Bumping into things - scenario (stub platform)', () => {
+    const key = INVESTIGATION_ROOM.interactables.find((item) => item.id === 'debug_home.key')!.box;
+    // Where your middle is when your box's right edge meets the key's left edge
+    const keyLeftStop = key.center.x - key.half.x - SCENE_PLAYER_HALF.x;
+    const step = SCENE_SPEED / 60;
+    let scenario: Scenario;
+
+    beforeEach(() => {
+        scenario = createScenario({ debugSettings: createDebugSettings() });
+        scenario.enterScene();
+        scenario.tick(120);
+    });
+
+    const standAt = (x: number, z: number): void => {
+        const position = scenario.gameState.interpolated.scenePosition;
+        position.x = x;
+        position.z = z;
+    };
+
+    it('stops at the key instead of walking into it', () => {
+        standAt(1400, key.center.z);
+
+        scenario.input.setIntent({ move: { x: 1, y: 0 } });
+        scenario.tick(60);
+
+        const { x } = scenario.gameState.interpolated.scenePosition;
+        expect(x).toBeLessThanOrEqual(keyLeftStop);
+        expect(x).toBeGreaterThan(keyLeftStop - step);
+    });
+
+    it('slides along the key: blocked across, still moving into depth', () => {
+        standAt(keyLeftStop - 1, key.center.z);
+
+        scenario.input.setIntent({ move: { x: 1, y: 1 } });
+        scenario.tick(3);
+
+        const { x, z } = scenario.gameState.interpolated.scenePosition;
+        expect(x).toBe(keyLeftStop - 1);
+        expect(z).toBeLessThan(key.center.z);
+    });
+
+    it('walks straight past behind the key', () => {
+        standAt(1400, key.center.z - key.half.z - SCENE_PLAYER_HALF.z - 20);
+
+        scenario.input.setIntent({ move: { x: 1, y: 0 } });
+        scenario.tick(60);
+
+        expect(scenario.gameState.interpolated.scenePosition.x).toBeCloseTo(1400 + SCENE_SPEED);
+    });
+
+    it('walks through where the key was once you have it', () => {
+        setFlag(scenario.gameState.discrete.flags, 'debug_home.has_key');
+        standAt(1400, key.center.z);
+
+        scenario.input.setIntent({ move: { x: 1, y: 0 } });
+        scenario.tick(60);
+
+        expect(scenario.gameState.interpolated.scenePosition.x).toBeCloseTo(1400 + SCENE_SPEED);
+    });
+
+    // Only knockback (0.5.0) can put you inside; until then, only a test can
+    it('lets you walk out when you start inside the key', () => {
+        standAt(key.center.x, key.center.z);
+
+        scenario.input.setIntent({ move: { x: 1, y: 0 } });
+        scenario.tick(10);
+
+        expect(scenario.gameState.interpolated.scenePosition.x).toBeCloseTo(key.center.x + step * 10);
     });
 });

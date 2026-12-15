@@ -426,6 +426,7 @@ The 2D scene system (more TBD). Entered from Pause → Debug → Enter 2D Scene:
 - **Measuring along the ring:** always through `dx` and `wrapX` ([lane.ts](../src/core/lane.ts)), never by subtracting x values, which breaks at the seam. A scene with two ends instead of a ring is planned; that will be a change there, not in every caller.
 - **Entering** puts you at the scene's spawn, facing its way, on every entry, not only the first.
 - **Facing** changes only when you move sideways.
+- **Interactables** are boxes on the lane. Shown ones are solid: you move one axis at a time, so you slide along them, and touching doesn't block. Hidden ones aren't drawn or solid.
 
 ## Menu System
 

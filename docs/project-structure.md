@@ -76,7 +76,7 @@ src/
 │  ├─ debugView.spec.ts       # One view reused, sections kept while null, the chunk follows the camera
 │  ├─ events.ts               # Eventing pub/sub systems
 │  ├─ events.spec.ts          # Event bus: delivery order, a handler's events wait a flush, swapped queues deliver once
-│  ├─ flags.ts                # Game-wide flags: has, set, clear (only true is stored)
+│  ├─ flags.ts                # Game-wide flags: has, set, clear, match (only true is stored)
 │  ├─ flags.spec.ts           # Set, cleared means deleted, never false in a save
 │  ├─ gameLoop.ts             # Game loop logic
 │  ├─ gameState.ts            # Game State logic
@@ -154,8 +154,8 @@ src/
 │  │  ├─ npc.spec.ts          # NPC collision, and its billboard's texture and placement
 │  │  ├─ pause.spec.ts        # Pause, resume and quit-to-menu
 │  │  ├─ presses.spec.ts      # Presses on a frame with no tick wait for the next one, used once
-│  │  ├─ scene.spec.ts        # 2D scene movement: along the ring, into depth, facing, spawn on every entry
-│  │  ├─ sceneDraw.spec.ts    # 2D scene drawing: bezel, then game area in logical units, clipped to it, no fade, no world under it, you in the middle at your depth, floor lines scrolling across the seam
+│  │  ├─ scene.spec.ts        # 2D scene movement: along the ring, into depth, facing, spawn on every entry, the room's interactables, when they show, the draw order, bumping into things and sliding along them
+│  │  ├─ sceneDraw.spec.ts    # 2D scene drawing: bezel, then game area in logical units, clipped to it, no fade, no world under it, you in the middle at your depth, floor lines scrolling across the seam, then the room's boxes and you, back to front
 │  │  └─ timeOfDay.spec.ts    # Day clock: advances per tick, wraps, stands still when frozen
 │  └─ math/                   # Shared engine math logic
 │     ├─ aabb.ts              # Axis aligned bounding box

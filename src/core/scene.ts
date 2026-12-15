@@ -2,8 +2,9 @@ import type { GameMode, GameState, SceneId } from './gameState';
 import type { PlayerIntent } from '../services/input';
 import type { TypeSafeEventBus } from './events';
 import type { Settings } from './settings/settings';
-import type { Vec3 } from '../types/common';
-import { wrapX } from './lane';
+import type { Flags, Vec3 } from '../types/common';
+import { matchesFlags, type FlagMatch } from './flags';
+import { dx, wrapX } from './lane';
 
 // The 2D scene lives in a fixed logical space (units, not screen pixels). Lane units match it one to one.
 // The renderer fits it to any viewport, centered and undistorted.
@@ -21,11 +22,24 @@ export const SCENE_GAME_AREA_COLOR: Readonly<Vec3> = { x: 0, y: 0, z: 0 };
 
 export type SceneFacing = 1 | -1; // +1 faces increasing x: a sign, because targeting and attacks will multiply by it
 
+// Center and half-sizes, so overlap goes through dx and works across the seam
+export interface LaneBox {
+    center: Vec3; // y is the middle of its height
+    half: Vec3;
+}
+
+export interface SceneInteractable {
+    id: string;
+    box: Readonly<LaneBox>;
+    shownWhen?: Readonly<FlagMatch>; // missing means always. Hidden: not drawn, not solid, not targetable
+}
+
 export interface Scene {
     id: SceneId;
     ring: number; // every x wraps at it
     depth: number; // z runs 0..depth
     spawn: Readonly<{ position: Readonly<Vec3>; facing: SceneFacing }>;
+    interactables: readonly Readonly<SceneInteractable>[];
 }
 
 // Hard-coded until scenes load from data. Placeholder numbers: Clark places things later.
@@ -34,6 +48,18 @@ export const INVESTIGATION_ROOM: Readonly<Scene> = {
     ring: 2400,
     depth: 200,
     spawn: { position: { x: 1200, y: 0, z: 100 }, facing: 1 },
+    interactables: [
+        {
+            id: 'debug_home.key',
+            box: { center: { x: 1500, y: 12, z: 100 }, half: { x: 12, y: 12, z: 12 } },
+            // Not only has_key: using the key clears it, and the key mustn't reappear
+            shownWhen: { excludes: ['debug_home.has_key', 'debug_home.unlocked'] },
+        },
+        {
+            id: 'debug_home.locked_door',
+            box: { center: { x: 900, y: 48, z: 20 }, half: { x: 24, y: 48, z: 20 } },
+        },
+    ],
 };
 
 // Every scene by id, so anything holding only a SceneId (RenderSystem, saves) can find its ring and depth
@@ -41,8 +67,79 @@ export const SCENES: Readonly<Record<SceneId, Readonly<Scene>>> = {
     'debug_home.investigation_room': INVESTIGATION_ROOM,
 };
 
+// Drawing and collision both ask this, so the two can't disagree
+export const isShown = (item: Readonly<SceneInteractable>, flags: Readonly<Flags>): boolean => (
+    item.shownWhen === undefined || matchesFlags(flags, item.shownWhen)
+);
+
+// Your box around scenePosition: x and z are its middle, the feet its bottom.
+// Placeholder: follows the sprite size, which isn't settled; z is how close you can stand in front of things.
+// Nothing reads y until the jump (phase 3), which stands you on boxes.
+export const SCENE_PLAYER_HALF: Readonly<Vec3> = { x: SCENE_SPRITE_SIZE / 2, y: SCENE_SPRITE_SIZE / 2, z: 8 };
+
+// Would your box at (x, z) overlap a shown item's box? Along x through dx, so it works across the seam.
+// Touching isn't overlapping. Height is ignored until the jump (phase 3).
+export const blockedAt = (
+    scene: Readonly<Scene>,
+    flags: Readonly<Flags>,
+    x: number,
+    z: number,
+): boolean => {
+    const items = scene.interactables;
+    for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        const { center, half } = item.box;
+        if (isShown(item, flags)
+            && Math.abs(dx(x, center.x, scene.ring)) < half.x + SCENE_PLAYER_HALF.x
+            && Math.abs(z - center.z) < half.z + SCENE_PLAYER_HALF.z) {
+            return true;
+        }
+    }
+    return false;
+};
+
+// Stands in for you in a draw order; items are their index in scene.interactables
+export const SCENE_ORDER_PLAYER = -1;
+
+const depthOf = (entry: number, items: Scene['interactables'], playerZ: number): number => (
+    entry === SCENE_ORDER_PLAYER ? playerZ : items[entry].box.center.z
+);
+
+// Back to front by z: shown items plus you. Ties put you in front.
+// Refills out in place (M-1): a small insertion sort, no new array.
+export const fillDrawOrder = (
+    out: number[],
+    scene: Readonly<Scene>,
+    flags: Readonly<Flags>,
+    playerZ: number,
+): void => {
+    const items = scene.interactables;
+    // eslint-disable-next-line no-param-reassign
+    out.length = 0;
+    for (let i = 0; i < items.length; i += 1) {
+        if (isShown(items[i], flags)) out.push(i);
+    }
+    out.push(SCENE_ORDER_PLAYER);
+
+    // Insertion sort, stable. You were pushed last, so on a tie you stay after the item
+    for (let i = 1; i < out.length; i += 1) {
+        const entry = out[i];
+        const z = depthOf(entry, items, playerZ);
+        let j = i - 1;
+        while (j >= 0 && depthOf(out[j], items, playerZ) > z) {
+            // eslint-disable-next-line no-param-reassign
+            out[j + 1] = out[j];
+            j -= 1;
+        }
+        // eslint-disable-next-line no-param-reassign
+        out[j + 1] = entry;
+    }
+};
+
 export class Scene2DSystem {
-    public readonly scene: Readonly<Scene> = INVESTIGATION_ROOM;
+    // The Debug menu's way in always enters this room, until 1.8 gives each way in its own.
+    // Only enter reads it: once inside, everything reads discrete.sceneId, as RenderSystem does.
+    private readonly entrySceneId: SceneId = INVESTIGATION_ROOM.id;
 
     // Parameter properties: each becomes a private field, e.g. this.settings
     constructor(private eventBus: TypeSafeEventBus, private settings: Settings) {}
@@ -74,11 +171,17 @@ export class Scene2DSystem {
         const position = gameState.interpolated.scenePosition;
         const { x: moveX, y: moveY } = intent.move;
         const step = SCENE_SPEED * dt;
-        const { ring, depth } = this.scene;
+        const { flags, sceneId } = gameState.discrete;
+        if (!sceneId) return;
+        const scene = SCENES[sceneId];
 
-        position.x = wrapX(position.x + moveX * step, ring);
+        // One axis at a time, so you slide along a box. Already inside one, you're free to walk out.
+        const inside = blockedAt(scene, flags, position.x, position.z);
+        const nextX = wrapX(position.x + moveX * step, scene.ring);
+        if (inside || !blockedAt(scene, flags, nextX, position.z)) position.x = nextX;
         // Up on the stick is away from you: towards the back, where z is 0
-        position.z = Math.max(0, Math.min(depth, position.z - moveY * step * SCENE_DEPTH_SPEED));
+        const nextZ = Math.max(0, Math.min(scene.depth, position.z - moveY * step * SCENE_DEPTH_SPEED));
+        if (inside || !blockedAt(scene, flags, position.x, nextZ)) position.z = nextZ;
         if (moveX !== 0) gameState.discrete.sceneFacing = moveX > 0 ? 1 : -1;
     }
 
@@ -103,13 +206,14 @@ export class Scene2DSystem {
         interpolatedState.sceneTransitionProgress = 0.0;
 
         // Every entry, or a second visit starts wherever the first one ended. Copied, so walking never moves the spawn.
-        const { position, facing } = this.scene.spawn;
+        const scene = SCENES[this.entrySceneId];
+        const { position, facing } = scene.spawn;
         const scenePosition = interpolatedState.scenePosition;
         scenePosition.x = position.x;
         scenePosition.y = position.y;
         scenePosition.z = position.z;
         discreteState.sceneFacing = facing;
-        discreteState.sceneId = this.scene.id;
+        discreteState.sceneId = scene.id;
     }
 
     public exit(gameState: GameState): void {
