@@ -1,5 +1,7 @@
 import { createGame, type GameSetup } from './game';
+import runGame from './runGame';
 import WebDebugOverlay from './platforms/web/overlays/webDebugOverlay';
+import showErrorScreen from './platforms/web/overlays/webErrorScreen';
 import { createDebugSettings } from './core/settings/debugSettings';
 
 // Platform setup - the other platform is tree-shaken based on build config
@@ -22,15 +24,8 @@ const setUpPlatform = async (): Promise<GameSetup> => {
     return setup;
 };
 
-const main = async () => {
-    const game = await createGame(await setUpPlatform());
-
-    const loop = () => {
-        game.frame();
-        requestAnimationFrame(loop);
-    };
-
-    loop();
-};
-
-main().catch(console.error);
+runGame({
+    boot: async () => createGame(await setUpPlatform()),
+    requestFrame: (callback) => { requestAnimationFrame(callback); },
+    showError: (error) => showErrorScreen(document.getElementById('app') ?? document.body, error),
+}).catch(console.error);

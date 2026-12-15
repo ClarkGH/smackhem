@@ -219,6 +219,8 @@ src/
 │  │  │  ├─ webBattleOverlay.spec.ts # Marks by shape, defeated styling, reused rows, text scale (fake DOM)
 │  │  │  ├─ webDebugOverlay.ts # F3 panel, DOM text under the menu, refreshed about 5 times a second
 │  │  │  ├─ webDebugOverlay.spec.ts # Signed columns, compass, clock, sun height, refresh and hiding (fake DOM)
+│  │  │  ├─ webErrorScreen.ts # Covers the game with a message once it has stopped for good
+│  │  │  ├─ webErrorScreen.spec.ts # The message, odd errors, above the menu, the cursor given back (fake DOM)
 │  │  │  ├─ webPromptOverlay.ts # Interact key hint over the target, label follows the last device
 │  │  │  ├─ webSpeechOverlay.ts # Speech bubble, a placed div over the canvas, with choice rows
 │  │  │  └─ webSpeechOverlay.spec.ts # Choice rows: the selected mark, reused rows, hiding
@@ -252,8 +254,10 @@ src/
 ├─ index.html                 # HTML entry point for web platform
 ├─ game.ts                    # createGame(platform): wires settings, display, audio, chunks, GameLoop
 ├─ game.spec.ts               # Boot smoke test: createGame on the stub platform, a whole session
+├─ runGame.ts                 # Boots the game and runs its frames, stops and reports the first error
+├─ runGame.spec.ts            # One frame at a time, a failed boot, a frame that throws
 ├─ projectStructure.spec.ts   # Fails when this tree and src/ disagree (see Testing)
-└─ main.ts                    # Entry point: picks the platform, runs game.frame() every animation frame
+└─ main.ts                    # Entry point: picks the platform, hands the game to runGame, shows the error screen if it stops
 ```
 
 ## Public Directory Structure

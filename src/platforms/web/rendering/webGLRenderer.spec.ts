@@ -41,6 +41,12 @@ describe('WebGLRenderer on a fake GL context', () => {
         expect(fake.count('linkProgram')).toBeGreaterThan(0);
     });
 
+    it('says in plain words when the browser has no WebGL 2, the error screen shows it to the player', () => {
+        const canvas = { getContext: () => null } as unknown as HTMLCanvasElement;
+
+        expect(() => new WebGLRenderer(canvas)).toThrow('The game needs WebGL 2, which this browser doesn\'t support or has turned off.');
+    });
+
     it('makes meshes on a plain http page, where browsers leave out crypto.randomUUID', () => {
         vi.stubGlobal('crypto', {});
         const renderer = new WebGLRenderer(createFakeWebGL().canvas);

@@ -392,7 +392,7 @@ export default class WebGLRenderer implements Renderer {
         this.canvas = canvas;
         const gl = canvas.getContext('webgl2');
         if (!gl) {
-            throw new Error('WebGL2 not supported');
+            throw new Error('The game needs WebGL 2, which this browser doesn\'t support or has turned off.');
         }
 
         this.gl = gl;
