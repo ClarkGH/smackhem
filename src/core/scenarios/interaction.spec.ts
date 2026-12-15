@@ -181,20 +181,6 @@ describe('NPC speech - scenario (stub platform)', () => {
         expect(speech.lastView?.text).toBe(LINE);
     });
 
-    // Both in one tick: without Interact in it, leaving could never start a conversation
-    it('leaves the 2D scene without starting to talk, even with Interact in the same press', () => {
-        const {
-            gameState, press, enterScene,
-        } = withNpcs([AHEAD]);
-        enterScene();
-        expect(gameState.discrete.gameMode).toBe('scene_2d');
-
-        press({ back: true, interact: true });
-
-        expect(gameState.discrete.gameMode).toBe('world_3d');
-        expect(gameState.discrete.activeSpeech).toBeNull();
-    });
-
     it('leaves through the scene\'s door without starting to talk', () => {
         const {
             gameState: { discrete, interpolated }, press, tick, enterScene,

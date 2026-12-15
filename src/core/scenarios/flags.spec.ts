@@ -20,7 +20,7 @@ describe('Flags - scenario (stub platform)', () => {
 
         scenario.enterScene();
         expect(gameState.discrete.gameMode).toBe('scene_2d');
-        press({ back: true });
+        scenario.leaveScene();
         expect(gameState.discrete.gameMode).toBe('world_3d');
         expect(hasFlag(gameState.discrete.flags, 'debug_home.has_key')).toBe(true);
 

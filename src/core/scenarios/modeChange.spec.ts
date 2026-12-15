@@ -24,12 +24,12 @@ describe('game_mode_changed - scenario (stub platform)', () => {
     });
 
     it('publishes entering and leaving the 2D scene', () => {
-        const { gameState, press, enterScene } = scenario;
+        const { gameState, enterScene, leaveScene } = scenario;
 
         enterScene();
         expect(gameState.discrete.gameMode).toBe('scene_2d');
 
-        press({ back: true });
+        leaveScene();
         expect(gameState.discrete.gameMode).toBe('world_3d');
 
         expect(modeChanges).toEqual([

@@ -4,6 +4,8 @@ import { FIXED_DT, GameLoop } from '../core/gameLoop';
 import { createDefaultSettings, type Settings } from '../core/settings/settings';
 import type { DebugSettings } from '../core/settings/debugSettings';
 import { World } from '../core/world';
+import { setFlag } from '../core/flags';
+import { INVESTIGATION_ROOM, SCENE_PLAYER_HALF } from '../core/scene';
 import NullRenderer from '../platforms/stub/nullRenderer';
 import NullMenuOverlay from '../platforms/stub/nullMenuOverlay';
 import NullSpeechOverlay from '../platforms/stub/nullSpeechOverlay';
@@ -53,6 +55,8 @@ export interface Scenario {
     click: (label: string) => void;
     // Pause -> Debug -> Enter 2D Scene, then one tick so the transition starts. Needs debugSettings.
     enterScene: () => void;
+    // Out through the investigation room's door, as a player leaves. The door stays unlocked afterward.
+    leaveScene: () => void;
     // Loads a chunk at grid (x, z) through the real ChunkLoader, as if it came from a file, and adds it to the world
     addChunk: (content: { meshes?: MeshJSON[]; npcs?: NpcJSON[] }, x?: number, z?: number) => void;
 }
@@ -122,6 +126,19 @@ export const createScenario = (options: ScenarioOptions = {}): Scenario => {
         tick();
     };
 
+    const leaveScene = (): void => {
+        const { discrete, interpolated } = gameState;
+        const door = INVESTIGATION_ROOM.interactables.find((item) => item.id === 'debug_home.locked_door');
+        if (!door) throw new Error('leaveScene: the investigation room has no door');
+        const { center, half } = door.box;
+        setFlag(discrete.flags, 'debug_home.unlocked');
+        interpolated.scenePosition.x = center.x;
+        interpolated.scenePosition.z = center.z + half.z + SCENE_PLAYER_HALF.z;
+        tick();
+        press({ interact: true });
+        if (discrete.gameMode !== 'world_3d') throw new Error(`leaveScene: still in ${discrete.gameMode}`);
+    };
+
     const addChunk = (content: { meshes?: MeshJSON[]; npcs?: NpcJSON[] }, x = 0, z = 0): void => {
         const json = JSON.stringify({
             version: 2, id: World.getChunkID(x, z), meshes: content.meshes ?? [], npcs: content.npcs,
@@ -147,6 +164,7 @@ export const createScenario = (options: ScenarioOptions = {}): Scenario => {
         frame,
         click,
         enterScene,
+        leaveScene,
         addChunk,
     };
 };

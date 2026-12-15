@@ -224,9 +224,6 @@ export class Scene2DSystem {
         const discreteState = gameState.discrete;
         const interpolatedState = gameState.interpolated;
 
-        // Back leaves too, until 1.7b makes the door the only way out
-        if (intent.back) this.exit(gameState);
-
         if (discreteState.gameMode === 'scene_2d' && discreteState.sceneIsTransitioning) {
             // Reduced motion: the whole transition in one tick
             const duration = this.settings.reducedMotion ? dt : SCENE_TRANSITION_DURATION;

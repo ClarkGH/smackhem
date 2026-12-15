@@ -135,7 +135,7 @@ describe('2D scene entry - scenario (stub platform)', () => {
         input.setIntent({ move: { x: -1, y: 1 } });
         tick(30);
         input.setIntent({ move: { x: 0, y: 0 } });
-        scenario.press({ back: true });
+        scenario.leaveScene();
         expect(gameState.discrete.gameMode).toBe('world_3d');
 
         scenario.enterScene();
@@ -151,18 +151,18 @@ describe('2D scene entry - scenario (stub platform)', () => {
         scenario.enterScene();
         expect(scenario.gameState.discrete.sceneId).toBe(INVESTIGATION_ROOM.id);
 
-        scenario.press({ back: true });
+        scenario.leaveScene();
         expect(scenario.gameState.discrete.sceneId).toBeNull();
     });
 
-    it('leaves on Back', () => {
+    it('stays on Back, since the door is the way out', () => {
         const scenario = createScenario({ debugSettings: createDebugSettings() });
         scenario.enterScene();
         expect(scenario.gameState.discrete.gameMode).toBe('scene_2d');
 
         scenario.press({ back: true });
 
-        expect(scenario.gameState.discrete.gameMode).toBe('world_3d');
+        expect(scenario.gameState.discrete.gameMode).toBe('scene_2d');
     });
 
     it('stays on Interact, with or without something to interact with', () => {

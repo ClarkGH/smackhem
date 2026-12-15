@@ -45,6 +45,11 @@ describe('mode-driven audio - scenario (stub platform)', () => {
         scenario.tick();
     };
 
+    const leaveScene = (): void => {
+        scenario.leaveScene();
+        scenario.tick();
+    };
+
     const voicesOf = (soundId: string): StubPlaybackHandle[] => audio.voices.filter((v) => v.id === soundId);
 
     beforeEach(async () => {
@@ -82,7 +87,7 @@ describe('mode-driven audio - scenario (stub platform)', () => {
         expect(scenario.gameState.discrete.gameMode).toBe('scene_2d');
         expect(voicesOf(NIGHT_BED)[0].paused).toBe(true);
 
-        press({ back: true });
+        leaveScene();
         expect(scenario.gameState.discrete.gameMode).toBe('world_3d');
         expect(voicesOf(NIGHT_BED)).toHaveLength(1);
         expect(voicesOf(NIGHT_BED)[0].paused).toBe(false);
@@ -196,7 +201,7 @@ describe('mode-driven audio - scenario (stub platform)', () => {
             startNewGame();
             scenario.enterScene();
             scenario.tick();
-            press({ back: true });
+            leaveScene();
 
             expect(voicesOf(DAY_BED)).toHaveLength(1);
             expect(voicesOf(DAY_BED)[0].paused).toBe(false);
