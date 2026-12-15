@@ -44,6 +44,52 @@ describe('WebInputService', () => {
         expect(frame().interact).toBe(false);
     });
 
+    describe('holding a key, which the browser sends as repeated keydowns', () => {
+        const repeat = (name: string, code: string, preventDefault = vi.fn()) => {
+            window.dispatch('keydown', {
+                key: name, code, repeat: true, preventDefault,
+            });
+            return preventDefault;
+        };
+
+        it.each([
+            ['E', 'e', 'KeyE', 'interact'],
+            ['Enter', 'Enter', 'Enter', 'interact'],
+            ['Space', ' ', 'Space', 'pause'],
+            ['Escape', 'Escape', 'Escape', 'back'],
+            ['Escape', 'Escape', 'Escape', 'menu'],
+            ['Backspace', 'Backspace', 'Backspace', 'back'],
+            ['F3', 'F3', 'F3', 'toggleDebugHUD'],
+        ] as const)('%s acts once, on the press (%s, %s: %s)', (_label, name, code, action) => {
+            key(name, code);
+            expect(frame()[action]).toBe(true);
+
+            repeat(name, code);
+            expect(frame()[action]).toBe(false);
+        });
+
+        it('a repeat does not lose a press still waiting to be read', () => {
+            key('e', 'KeyE');
+            repeat('e', 'KeyE');
+
+            expect(frame().interact).toBe(true);
+        });
+
+        it('still scrolls through menu items', () => {
+            key('s', 'KeyS');
+            expect(frame().navigate?.y).toBe(-1);
+
+            repeat('s', 'KeyS');
+            expect(frame().navigate?.y).toBe(-1);
+        });
+
+        it.each([
+            [' ', 'Space'], ['Enter', 'Enter'], ['Escape', 'Escape'], ['Backspace', 'Backspace'], ['F3', 'F3'],
+        ])('still keeps "%s" from the browser', (name, code) => {
+            expect(repeat(name, code)).toHaveBeenCalled();
+        });
+    });
+
     it('interacts on the E key whatever it types, e.g. у on a Russian layout', () => {
         key('у', 'KeyE');
 

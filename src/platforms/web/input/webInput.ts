@@ -105,27 +105,29 @@ export const setupWebInput = (
     const handleKeyDown = (e: KeyboardEvent) => {
         webState.pressedKeys.add(e.code);
         webState.lastDevice = 'keyboard';
+        // A held key keeps sending keydown: actions take only the first, like the pad's buttons. Menu steps take them all.
+        const isPress = !e.repeat;
         // Toggle debug HUD on F3 (debug keys live on the F-keys, see docs/controls.md)
         if (e.key === 'F3') {
-            webState.toggleDebugHUD = true;
+            if (isPress) webState.toggleDebugHUD = true;
             // Prevent the browser's find-next
             e.preventDefault();
         }
         // Pause on space key
         if (e.key === ' ' || e.key === 'Space') {
-            webState.pause = true;
+            if (isPress) webState.pause = true;
             e.preventDefault(); // Prevent page scroll
         }
         // Interact on the E key (by code, it's the only letter here, see KeyMapping), Enter also confirms in menus
-        if (e.code === 'KeyE' || e.key === 'Enter') {
+        if (isPress && (e.code === 'KeyE' || e.key === 'Enter')) {
             webState.interact = true;
         }
         if (e.key === 'Escape' || e.key === 'Backspace') {
-            webState.back = true;
+            if (isPress) webState.back = true;
             e.preventDefault();
         }
         // Escape is also the menu button: it opens the pause menu during play
-        if (e.key === 'Escape') {
+        if (isPress && e.key === 'Escape') {
             webState.menu = true;
         }
         // Embedded in a page (itch.io), these would scroll it around the game
