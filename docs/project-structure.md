@@ -91,6 +91,10 @@ src/
 │  ├─ scene.ts                # Scene system
 │  ├─ lane.ts                 # The scene's ring: wrapX and dx, the short way round
 │  ├─ lane.spec.ts            # Wrapping, crossing the seam, never the long way
+│  ├─ parallax.ts             # Where the scene's backdrop blocks land on screen, each layer on its own ring
+│  ├─ parallax.spec.ts        # Layer speed, repeats across the screen, no jump at the seam
+│  ├─ sceneShadow.ts          # A scene shadow as a stack of strips, leaning away from the scene's light
+│  ├─ sceneShadow.spec.ts     # From the feet with no gaps, length and its limit, lean, round or straight sides
 │  ├─ world3D.ts              # World system: day clock, look, movement and collision
 │  ├─ world3D.spec.ts         # Dawn announced once, pitch clamp, stopping at a wall, camera synced in place
 │  ├─ world.ts                # World and chunking logic, hidden NPCs, entrances, duplicate id warning

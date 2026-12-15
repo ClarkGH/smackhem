@@ -260,6 +260,7 @@ export class GameLoop {
             this.environmentSystem,
             this.getAspectRatio,
             this.wallDebugMesh,
+            this.settings,
         );
         this.overheadOverlays = new OverheadOverlays(this.world, this.renderSystem, speechOverlay, promptOverlay);
 

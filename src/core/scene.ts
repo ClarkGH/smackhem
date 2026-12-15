@@ -52,12 +52,31 @@ export interface SceneInteractable {
     states: readonly Readonly<SceneInteractableState>[]; // first match wins; the last is an empty match, so Interact always does something
 }
 
+export interface BackdropBlock {
+    x: number; // left edge, along its layer's own ring
+    width: number;
+    height: number; // up from the lane's back edge
+}
+
+export interface BackdropLayer {
+    scroll: number; // 1 keeps pace with the floor, smaller is further away. Above 0, or it has no ring to repeat on
+    color: Readonly<Vec3>;
+    blocks: readonly Readonly<BackdropBlock>[];
+}
+
+export interface SceneLight {
+    lean: number; // how far shadows slide sideways per unit toward the front: + right, - left, 0 straight
+    length: number; // shadow length per unit of the body's height
+}
+
 export interface Scene {
     id: SceneId;
     ring: number; // every x wraps at it
     depth: number; // z runs 0..depth
     spawn: Readonly<{ position: Readonly<Vec3>; facing: SceneFacing }>;
     interactables: readonly Readonly<SceneInteractable>[];
+    backdrop: readonly Readonly<BackdropLayer>[]; // far to near
+    light: Readonly<SceneLight>;
 }
 
 // Hard-coded until scenes load from data. Placeholder numbers: Clark places things later.
@@ -96,6 +115,31 @@ export const INVESTIGATION_ROOM: Readonly<Scene> = {
             ],
         },
     ],
+    backdrop: [
+        {
+            scroll: 0.25, // a ring of 600
+            color: { x: 0.07, y: 0.07, z: 0.07 },
+            blocks: [
+                { x: 20, width: 90, height: 220 },
+                { x: 170, width: 120, height: 160 },
+                { x: 340, width: 70, height: 260 },
+                { x: 460, width: 110, height: 190 },
+            ],
+        },
+        {
+            scroll: 0.5, // a ring of 1200
+            color: { x: 0.14, y: 0.14, z: 0.14 },
+            blocks: [
+                { x: 60, width: 50, height: 120 },
+                { x: 220, width: 90, height: 80 },
+                { x: 430, width: 60, height: 150 },
+                { x: 600, width: 110, height: 70 },
+                { x: 820, width: 70, height: 130 },
+                { x: 1010, width: 80, height: 100 },
+            ],
+        },
+    ],
+    light: { lean: 0.6, length: 0.8 },
 };
 
 // Every scene by id, so anything holding only a SceneId (RenderSystem, saves) can find its ring and depth

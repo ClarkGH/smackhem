@@ -94,8 +94,10 @@ Each `scene_2d` frame, in `RenderSystem`:
 2. `clear` to the bezel color. A frame that opens with a clear skips the sky pass, which would paint over it.
 3. `fillRect` the game area black.
 4. `clipToRect` the game area. Every draw after it this frame stays inside, fills included.
-5. The floor: a line across the lane every `SCENE_MARKER_SPACING` (100), placed through `dx` so they run on across the ring's seam, and the lane's back and front edges. Walking left and right scrolls them under you.
-6. Everything standing in the lane, you included, back to front by depth. Until the 0.5.0 sprites, interactables are flat gray boxes.
+5. The backdrop: layers of blocks, far to near, standing on the lane's back edge. Each layer scrolls slower than the floor, on its own shorter ring (`ring * scroll`), so it finishes a lap when you do ([parallax.ts](../src/core/parallax.ts)). It holds still under Reduced Motion.
+6. The floor: dark gray to the bottom of the game area, then a line across the lane every `SCENE_MARKER_SPACING` (100), placed through `dx` so they run on across the ring's seam, and the lane's back and front edges. Walking left and right scrolls them under you.
+7. Shadows: one under everything standing, you included, leaning away from the scene's `light` and longer for taller things, up to a limit ([sceneShadow.ts](../src/core/sceneShadow.ts)). All are drawn before anything standing, so none falls on top of a body.
+8. Everything standing in the lane, you included, back to front by depth. Until the 0.5.0 sprites, interactables are flat gray boxes.
 
 **The clip's rules:**
 

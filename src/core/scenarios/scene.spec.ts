@@ -11,8 +11,9 @@ import {
     SCENE_WIDTH_PX, SCENE_REACH, SCENE_LANE_TOLERANCE, blockedAt, fillDrawOrder, findSceneState, findSceneTarget, isShown,
     type Scene, type SceneInteractable,
 } from '../scene';
-import { SCENE_MARKER_SPACING } from '../lighting/renderSystem';
+import { SCENE_BACK_Y, SCENE_MARKER_SPACING } from '../lighting/renderSystem';
 import { dx, wrapX } from '../lane';
+import { layerRing } from '../parallax';
 import { clearFlag, hasFlag, setFlag } from '../flags';
 import type { Flags } from '../../types/common';
 
@@ -330,6 +331,30 @@ describe('Every scene', () => {
         Object.values(SCENES).forEach((scene) => {
             const ids = scene.interactables.map((item) => item.id);
             expect(new Set(ids).size).toBe(ids.length);
+        });
+    });
+
+    it('keeps every backdrop block on its layer\'s own ring and under the top of the screen', () => {
+        Object.values(SCENES).forEach((scene) => {
+            expect(scene.backdrop.length).toBeGreaterThan(0);
+            scene.backdrop.forEach(({ scroll, blocks }) => {
+                expect(scroll).toBeGreaterThan(0);
+                blocks.forEach(({ x, width, height }) => {
+                    expect(x).toBeGreaterThanOrEqual(0);
+                    expect(x).toBeLessThan(layerRing(scene.ring, scroll));
+                    expect(width).toBeGreaterThan(0);
+                    expect(width).toBeLessThanOrEqual(layerRing(scene.ring, scroll));
+                    expect(height).toBeGreaterThan(0);
+                    expect(height).toBeLessThanOrEqual(SCENE_BACK_Y);
+                });
+            });
+        });
+    });
+
+    // Toward the back, a shadow would hide behind its own box
+    it('casts shadows toward the front', () => {
+        Object.values(SCENES).forEach((scene) => {
+            expect(scene.light.length).toBeGreaterThan(0);
         });
     });
 

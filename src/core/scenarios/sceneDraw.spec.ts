@@ -15,7 +15,7 @@ import {
 } from '../scene';
 import type { SceneId } from '../gameState';
 import {
-    SCENE_BACK_Y, SCENE_MARKER_WIDTH, SCENE_PROMPT_OFFSET, sceneBoxTop,
+    SCENE_BACK_Y, SCENE_MARKER_WIDTH, SCENE_PLACEHOLDER_COLOR, SCENE_PROMPT_OFFSET, SCENE_SHADOW_COLOR, sceneBoxTop,
 } from '../lighting/renderSystem';
 import { setFlag } from '../flags';
 
@@ -59,6 +59,9 @@ const toNdc = (m: Float32Array, x: number, y: number): { x: number; y: number } 
     projectPointInto({ elements: m }, x, y, 0, out);
     return out;
 };
+
+// Width too, or a backdrop block as tall as the lane is deep would count as one
+const isLine = (width: number, height: number): boolean => width === SCENE_MARKER_WIDTH && height === INVESTIGATION_ROOM.depth;
 
 describe('sceneBoxTop', () => {
     const { ring } = INVESTIGATION_ROOM;
@@ -229,7 +232,7 @@ describe('Drawing the scene - scenario (stub platform)', () => {
     describe('the floor lines', () => {
         // Where each floor line's middle is on screen, left to right. A line spans the lane's whole depth.
         const lineCenters = (draws: Draw[]): number[] => draws
-            .flatMap((draw) => (draw.kind === 'fillRect' && draw.height === INVESTIGATION_ROOM.depth ? [draw.x + draw.width / 2] : []))
+            .flatMap((draw) => (draw.kind === 'fillRect' && isLine(draw.width, draw.height) ? [draw.x + draw.width / 2] : []))
             .sort((a, b) => a - b);
 
         const frameAt = (x: number): Draw[] => {
@@ -246,9 +249,8 @@ describe('Drawing the scene - scenario (stub platform)', () => {
             // The spawn sits on a line, so one is under you and the end ones are half off screen
             expect(lineCenters(draws)).toEqual([0, 100, 200, 300, 400, 500, 600, 700, 800]);
             draws.forEach((draw) => {
-                if (draw.kind !== 'fillRect' || draw.height !== INVESTIGATION_ROOM.depth) return;
+                if (draw.kind !== 'fillRect' || !isLine(draw.width, draw.height)) return;
                 expect(draw.y).toBe(SCENE_BACK_Y);
-                expect(draw.width).toBe(SCENE_MARKER_WIDTH);
             });
         });
 
@@ -280,8 +282,8 @@ describe('Drawing the scene - scenario (stub platform)', () => {
             const order: string[] = [];
             const draws = frameAt(INVESTIGATION_ROOM.spawn.position.x);
             vi.spyOn(scenario.renderer, 'drawScreenQuad').mockImplementation(() => { order.push('you'); });
-            vi.spyOn(scenario.renderer, 'fillRect').mockImplementation((_x, _y, _w, height) => {
-                order.push(height === INVESTIGATION_ROOM.depth ? 'line' : 'fill');
+            vi.spyOn(scenario.renderer, 'fillRect').mockImplementation((_x, _y, width, height) => {
+                order.push(isLine(width, height) ? 'line' : 'fill');
             });
             vi.spyOn(scenario.renderer, 'clipToRect').mockImplementation(() => { order.push('clip'); });
             expect(lineCenters(draws).length).toBeGreaterThan(0);
@@ -293,6 +295,147 @@ describe('Drawing the scene - scenario (stub platform)', () => {
             expect(youAt).toBeGreaterThan(-1);
             expect(order.indexOf('line')).toBeGreaterThan(clipAt);
             expect(order.lastIndexOf('line')).toBeLessThan(youAt);
+        });
+    });
+
+    describe('the backdrop', () => {
+        // A test backdrop, so moving the room's own blocks around never breaks these
+        const FAR = { x: 0.31, y: 0.31, z: 0.31 };
+        const NEAR = { x: 0.32, y: 0.32, z: 0.32 };
+        const rooms = SCENES as Record<SceneId, Scene>;
+
+        beforeEach(() => {
+            rooms['debug_home.investigation_room'] = {
+                ...INVESTIGATION_ROOM,
+                backdrop: [
+                    { scroll: 0.25, color: FAR, blocks: [{ x: 0, width: 60, height: 100 }] },
+                    { scroll: 0.5, color: NEAR, blocks: [{ x: 300, width: 40, height: 50 }] },
+                ],
+            };
+            return () => { rooms['debug_home.investigation_room'] = INVESTIGATION_ROOM; };
+        });
+
+        const frameAt = (x: number): Draw[] => {
+            scenario.gameState.interpolated.scenePosition.x = x;
+            const draws = recordDraws(scenario);
+            scenario.tick();
+            return draws;
+        };
+
+        const blocksIn = (draws: Draw[], color: Vec3) => draws.flatMap((draw) => (
+            draw.kind === 'fillRect' && draw.color.x === color.x
+                ? [{
+                    x: draw.x, y: draw.y, width: draw.width, height: draw.height,
+                }] : []));
+
+        it('stands each layer\'s blocks on the lane\'s back edge', () => {
+            scenario.enterScene();
+
+            const draws = frameAt(600);
+
+            expect(blocksIn(draws, FAR)).toEqual([{
+                x: 250, y: SCENE_BACK_Y - 100, width: 60, height: 100,
+            }]);
+            expect(blocksIn(draws, NEAR)).toEqual([{
+                x: 400, y: SCENE_BACK_Y - 50, width: 40, height: 50,
+            }]);
+        });
+
+        it('draws every copy on screen when a layer\'s ring is shorter than the screen', () => {
+            scenario.enterScene();
+
+            expect(blocksIn(frameAt(1600), FAR).map(({ x }) => x)).toEqual([0, 600]);
+        });
+
+        it('draws far to near, then the floor, then its lines, all after the clip', () => {
+            scenario.enterScene();
+
+            const order = frameAt(600).flatMap((draw) => {
+                if (draw.kind === 'clip') return ['clip'];
+                if (draw.kind !== 'fillRect') return [];
+                if (draw.color.x === FAR.x) return ['far'];
+                if (draw.color.x === NEAR.x) return ['near'];
+                if (isLine(draw.width, draw.height)) return ['line'];
+                return draw.y === SCENE_BACK_Y && draw.width === SCENE_WIDTH_PX ? ['floor'] : [];
+            });
+
+            expect(order.slice(0, 5)).toEqual(['clip', 'far', 'near', 'floor', 'line']);
+            expect(order.filter((what) => what === 'floor')).toHaveLength(1);
+        });
+
+        it('holds still under Reduced Motion, while the floor still scrolls', () => {
+            const lines = (draws: Draw[]): number[] => draws.flatMap((draw) => (
+                draw.kind === 'fillRect' && isLine(draw.width, draw.height) ? [draw.x] : []));
+            scenario.enterScene();
+            scenario.settings.reducedMotion = true;
+            const before = frameAt(600);
+            vi.restoreAllMocks();
+
+            const after = frameAt(640);
+
+            expect(blocksIn(before, FAR)).not.toEqual([]);
+            expect(blocksIn(after, FAR)).toEqual(blocksIn(before, FAR));
+            expect(blocksIn(after, NEAR)).toEqual(blocksIn(before, NEAR));
+            expect(lines(after)).not.toEqual(lines(before));
+        });
+    });
+
+    describe('the shadows', () => {
+        // What one frame draws, in order, a run of the same thing counted once
+        const orderNow = (): string[] => {
+            const order: string[] = [];
+            const note = (what: string): void => { if (order[order.length - 1] !== what) order.push(what); };
+            vi.spyOn(scenario.renderer, 'drawScreenQuad').mockImplementation(() => note('you'));
+            vi.spyOn(scenario.renderer, 'fillRect').mockImplementation((_x, _y, width, height, color) => {
+                if (color.x === SCENE_SHADOW_COLOR.x) note('shadow');
+                else if (isLine(width, height)) note('line');
+                else if (color.x === SCENE_PLACEHOLDER_COLOR.x) note('box');
+            });
+            scenario.tick();
+            return order;
+        };
+
+        // Strips whose top is at the feet: one per shadow
+        const shadowsAt = (footY: number): { x: number; width: number }[] => {
+            const draws = recordDraws(scenario);
+            scenario.tick();
+            return draws.flatMap((draw) => (
+                draw.kind === 'fillRect' && draw.color.x === SCENE_SHADOW_COLOR.x && Math.abs(draw.y - footY) < 1e-6
+                    ? [{ x: draw.x, width: draw.width }] : []));
+        };
+
+        beforeEach(async () => {
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+            scenario.enterScene();
+        });
+
+        it('are drawn over the floor lines and under everything standing', () => {
+            const order = orderNow();
+
+            expect(order.filter((what) => what === 'shadow')).toHaveLength(1);
+            expect(order.indexOf('shadow')).toBeGreaterThan(order.lastIndexOf('line'));
+            expect(order.indexOf('shadow')).toBeLessThan(order.indexOf('box'));
+            expect(order.indexOf('shadow')).toBeLessThan(order.indexOf('you'));
+        });
+
+        it('start at your feet, wherever you stand', () => {
+            scenario.gameState.interpolated.scenePosition.z = 150;
+
+            const [shadow, ...rest] = shadowsAt(SCENE_BACK_Y + 150);
+
+            expect(rest).toEqual([]);
+            expect(shadow.x).toBeLessThan(SCENE_WIDTH_PX / 2 + SCENE_SPRITE_SIZE / 2);
+            expect(shadow.x + shadow.width).toBeGreaterThan(SCENE_WIDTH_PX / 2 - SCENE_SPRITE_SIZE / 2);
+        });
+
+        it('start at the key\'s front face, and go when you pick it up', () => {
+            // The key's bottom edge on screen, from its own drawing test
+            expect(shadowsAt(472)).toHaveLength(1);
+            vi.restoreAllMocks();
+
+            setFlag(scenario.gameState.discrete.flags, 'debug_home.has_key');
+
+            expect(shadowsAt(472)).toHaveLength(0);
         });
     });
 
@@ -323,7 +466,7 @@ describe('Drawing the scene - scenario (stub platform)', () => {
                 };
                 if (isRect(rect, DOOR)) order.push('door');
                 else if (isRect(rect, KEY)) order.push('key');
-                else order.push(height === INVESTIGATION_ROOM.depth ? 'line' : 'fill');
+                else order.push(isLine(width, height) ? 'line' : 'fill');
             });
             scenario.tick();
             return order;

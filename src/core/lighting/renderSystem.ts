@@ -19,6 +19,9 @@ import {
     fillDrawOrder, type LaneBox, type Scene,
 } from '../scene';
 import { dx } from '../lane';
+import { firstBlockLeft, layerRing } from '../parallax';
+import { SHADOW_STRIPS, shadowStrip, type ShadowBody } from '../sceneShadow';
+import type { Settings } from '../settings/settings';
 import {
     matrixMultiplyInto, orthographic, fitLogicalOrtho, projectPointInto, type OrthoBounds,
 } from '../math/mathHelpers';
@@ -29,8 +32,11 @@ export const SCENE_BACK_Y = 360;
 export const SCENE_MARKER_SPACING = 100;
 export const SCENE_MARKER_WIDTH = 2;
 const SCENE_MARKER_COLOR: Readonly<Vec3> = { x: 0.25, y: 0.25, z: 0.25 };
+// Light enough for a near-black shadow to show on
+const SCENE_FLOOR_COLOR: Readonly<Vec3> = { x: 0.1, y: 0.1, z: 0.1 };
 // One color for every placeholder until the 0.5.0 sprites
-const SCENE_PLACEHOLDER_COLOR: Readonly<Vec3> = { x: 0.7, y: 0.7, z: 0.7 };
+export const SCENE_PLACEHOLDER_COLOR: Readonly<Vec3> = { x: 0.7, y: 0.7, z: 0.7 };
+export const SCENE_SHADOW_COLOR: Readonly<Vec3> = { x: 0.02, y: 0.02, z: 0.02 };
 // How far above a box's top the prompt is anchored, in the scene's units
 export const SCENE_PROMPT_OFFSET = 8;
 
@@ -117,6 +123,15 @@ export default class RenderSystem {
 
     private readonly boxTop = { x: 0, y: 0 };
 
+    // The scene shadow being drawn and its current strip, refilled for each (M-1)
+    private readonly shadowBody: ShadowBody = {
+        x: 0, footY: 0, halfWidth: 0, height: 0, round: false,
+    };
+
+    private readonly shadowRect = {
+        x: 0, y: 0, width: 0, height: 0,
+    };
+
     // Viewport the scene projection was last built for, rebuilt only when it changes (M-1)
     private sceneOrthoWidth = 0;
 
@@ -149,6 +164,7 @@ export default class RenderSystem {
         private getAspectRatio: () => number,
         // Mesh geometries passed down from core asset ownership contexts
         private wallDebugMesh: MeshHandle,
+        private settings: Readonly<Settings>,
     ) {
         // Pre-allocate tracking transforms to strictly prevent garbage collection spikes
         this.sceneSpriteMVP = { elements: new Float32Array(16) };
@@ -307,12 +323,42 @@ export default class RenderSystem {
     ): void {
         const order = this.sceneOrder;
         fillDrawOrder(order, scene, flags, position.z);
+        // All of them first, so a shadow never falls on top of something standing
+        for (let i = 0; i < order.length; i += 1) {
+            if (order[i] !== SCENE_ORDER_PLAYER || texture) this.drawSceneShadow(scene, order[i], position);
+        }
         for (let i = 0; i < order.length; i += 1) {
             const entry = order[i];
             if (entry === SCENE_ORDER_PLAYER) {
                 if (texture) this.drawScenePlayer(texture, position);
             } else {
                 this.drawSceneBox(scene.interactables[entry].box, position.x, scene.ring);
+            }
+        }
+    }
+
+    private drawSceneShadow(scene: Readonly<Scene>, entry: number, position: Readonly<Vec3>): void {
+        const { shadowBody: body, shadowRect: rect } = this;
+        if (entry === SCENE_ORDER_PLAYER) {
+            body.x = SCENE_WIDTH_PX / 2;
+            body.footY = SCENE_BACK_Y + position.z;
+            body.halfWidth = SCENE_SPRITE_SIZE / 2;
+            body.height = SCENE_SPRITE_SIZE;
+            body.round = true;
+        } else {
+            const { box } = scene.interactables[entry];
+            const { boxTop } = this;
+            sceneBoxTop(box, position.x, scene.ring, boxTop);
+            body.x = boxTop.x;
+            body.footY = boxTop.y + box.half.y * 2;
+            body.halfWidth = box.half.x;
+            body.height = box.half.y * 2;
+            body.round = false;
+        }
+        for (let i = 0; i < SHADOW_STRIPS; i += 1) {
+            shadowStrip(i, body, scene.light, rect);
+            if (rect.x < SCENE_WIDTH_PX && rect.x + rect.width > 0) {
+                this.renderer.fillRect?.(rect.x, rect.y, rect.width, rect.height, SCENE_SHADOW_COLOR);
             }
         }
     }
@@ -343,10 +389,27 @@ export default class RenderSystem {
         this.renderer.drawScreenQuad(texture, this.sceneSpriteMVP);
     }
 
-    // Lines across the lane every SCENE_MARKER_SPACING, placed through dx so they run on across the seam, then the back and front edges
+    // Far to near, standing on the lane's back edge. Under Reduced Motion, always as seen from 0, so nothing slides.
+    private drawSceneBackdrop(scene: Readonly<Scene>, cameraX: number): void {
+        const viewX = this.settings.reducedMotion ? 0 : cameraX;
+        for (let i = 0; i < scene.backdrop.length; i += 1) {
+            const { scroll, color, blocks } = scene.backdrop[i];
+            const repeat = layerRing(scene.ring, scroll);
+            for (let j = 0; j < blocks.length; j += 1) {
+                const { width, height } = blocks[j];
+                for (let left = firstBlockLeft(blocks[j], scroll, viewX, scene.ring); left < SCENE_WIDTH_PX; left += repeat) {
+                    this.renderer.fillRect?.(left, SCENE_BACK_Y - height, width, height, color);
+                }
+            }
+        }
+    }
+
+    // The floor to the bottom of the screen, then lines across the lane every SCENE_MARKER_SPACING,
+    // placed through dx so they run on across the seam, then the back and front edges
     private drawSceneFloor(scene: Readonly<Scene>, cameraX: number): void {
         const middle = SCENE_WIDTH_PX / 2;
         const half = SCENE_MARKER_WIDTH / 2;
+        this.renderer.fillRect?.(0, SCENE_BACK_Y, SCENE_WIDTH_PX, SCENE_HEIGHT_PX - SCENE_BACK_Y, SCENE_FLOOR_COLOR);
         // Any part on screen: the clip trims the rest
         const reach = middle + half;
         for (let spot = 0; spot < scene.ring; spot += SCENE_MARKER_SPACING) {
@@ -495,6 +558,7 @@ export default class RenderSystem {
             this.renderer.clipToRect?.(0, 0, SCENE_WIDTH_PX, SCENE_HEIGHT_PX);
             if (discreteState.sceneId) {
                 const scene = SCENES[discreteState.sceneId];
+                this.drawSceneBackdrop(scene, interpolatedState.scenePosition.x);
                 this.drawSceneFloor(scene, interpolatedState.scenePosition.x);
                 this.drawSceneStanding(scene, discreteState.flags, interpolatedState.scenePosition, partyMemberTexture1);
             }
