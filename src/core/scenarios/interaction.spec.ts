@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { NpcJSON } from '../chunkLoader';
+import { setFlag } from '../flags';
+import { INVESTIGATION_ROOM, SCENE_PLAYER_HALF } from '../scene';
 import { createDebugSettings } from '../settings/debugSettings';
 import { createScenario, type Scenario } from '../../testing/scenario';
 
@@ -191,6 +193,27 @@ describe('NPC speech - scenario (stub platform)', () => {
 
         expect(gameState.discrete.gameMode).toBe('world_3d');
         expect(gameState.discrete.activeSpeech).toBeNull();
+    });
+
+    it('leaves through the scene\'s door without starting to talk', () => {
+        const {
+            gameState: { discrete, interpolated }, press, tick, enterScene,
+        } = withNpcs([AHEAD]);
+        enterScene();
+        setFlag(discrete.flags, 'debug_home.unlocked');
+        const door = INVESTIGATION_ROOM.interactables.find((item) => item.id === 'debug_home.locked_door')!.box;
+        interpolated.scenePosition.x = door.center.x;
+        interpolated.scenePosition.z = door.center.z + door.half.z + SCENE_PLAYER_HALF.z;
+        tick();
+        expect(discrete.interactTarget).toBe('debug_home.locked_door');
+
+        press({ interact: true });
+        expect(discrete.gameMode).toBe('world_3d');
+        expect(discrete.activeSpeech).toBeNull();
+
+        // The NPC was in reach all along: a press of its own does talk
+        press({ interact: true });
+        expect(discrete.activeSpeech?.speakerId).toBe('ahead');
     });
 });
 

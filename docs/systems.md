@@ -428,7 +428,7 @@ The 2D scene system (more TBD). Entered from Pause → Debug → Enter 2D Scene:
 - **Facing** changes only when you move sideways.
 - **Interactables** are boxes on the lane. Shown ones are solid: you move one axis at a time, so you slide along them, and touching doesn't block. Hidden ones aren't drawn or solid.
 - **Targeting:** the nearest shown interactable in front of you and in your part of the lane is the `interactTarget`, the same field NPCs use in 3D. The prompt shows over it.
-- **States:** Interact runs the target's first state whose flags match. A state says a line and can set or clear flags, which is how the key opens the door. The last state always matches, so Interact is never silent. People are interactables too: someone to talk to is an item whose states only have lines.
+- **States:** Interact runs the target's first state whose flags match. A state can set or clear flags, say a line, and run an action, in that order. That's how the key opens the door, and how the open door lets you out (`exit`, the only action so far). Every state has a line or an action, and the last one always matches, so Interact always does something. People are interactables too: someone to talk to is an item whose states only have lines.
 
 ## Menu System
 

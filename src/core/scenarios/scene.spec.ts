@@ -273,6 +273,17 @@ describe('Every scene', () => {
             });
         });
     });
+
+    // Both are optional, so the types can't catch a state that does nothing you can see
+    it('gives every state a line or an action', () => {
+        Object.values(SCENES).forEach((scene) => {
+            scene.interactables.forEach(({ id, states }) => {
+                states.forEach(({ line, action }, i) => {
+                    expect(Boolean(line) || action !== undefined, `${id}, state ${i}`).toBe(true);
+                });
+            });
+        });
+    });
 });
 
 describe('The investigation room', () => {
@@ -343,7 +354,7 @@ describe('The investigation room\'s states', () => {
         expect(findSceneState(itemCalled('debug_home.key'), {})?.sets).toEqual(['debug_home.has_key']);
     });
 
-    it('keeps the door locked without the key, opens it with the key, which is used up, then leaves it open', () => {
+    it('keeps the door locked without the key, opens it with the key, which is used up, then makes it the way out', () => {
         const door = itemCalled('debug_home.locked_door');
 
         const locked = findSceneState(door, {});
@@ -355,9 +366,10 @@ describe('The investigation room\'s states', () => {
         expect(opening?.clears).toEqual(['debug_home.has_key']);
 
         const open = findSceneState(door, { 'debug_home.unlocked': true });
-        expect(open).not.toBeNull();
-        expect(open).not.toBe(locked);
+        expect(open?.action).toBe('exit');
+        expect(open?.line).toBeUndefined();
         expect(open?.sets).toBeUndefined();
+        expect(open?.clears).toBeUndefined();
     });
 
     it('has the resident say something different before the key, with it, and once the door is open, changing nothing', () => {
@@ -711,9 +723,10 @@ describe('Interacting - scenario (stub platform)', () => {
         expect(discrete.flags).toEqual({});
     });
 
-    it('solves the puzzle: a locked door, the key, the door opens and uses it up, then stays open', () => {
-        const { flags } = scenario.gameState.discrete;
-        const [open, opening, locked] = door.states;
+    it('solves the puzzle: a locked door, the key, the door opens and uses it up, then lets you out', () => {
+        const { discrete } = scenario.gameState;
+        const { flags } = discrete;
+        const [, opening, locked] = door.states;
 
         expect(talkTo(door)).toBe(locked.line);
         expect(flags).toEqual({});
@@ -724,8 +737,44 @@ describe('Interacting - scenario (stub platform)', () => {
         expect(talkTo(door)).toBe(opening.line);
         expect(flags).toEqual({ 'debug_home.unlocked': true });
 
-        expect(talkTo(door)).toBe(open.line);
+        standBeside(door);
+        scenario.press({ interact: true });
+        expect(discrete.gameMode).toBe('world_3d');
         expect(flags).toEqual({ 'debug_home.unlocked': true });
+    });
+
+    it('leaves through the open door, with no bubble and no target left behind', () => {
+        const { discrete } = scenario.gameState;
+        setFlag(discrete.flags, 'debug_home.unlocked');
+        standBeside(door);
+        expect(discrete.interactTarget).toBe(door.id);
+
+        scenario.press({ interact: true });
+
+        expect(discrete.gameMode).toBe('world_3d');
+        expect(discrete.sceneId).toBeNull();
+        expect(discrete.activeSpeech).toBeNull();
+        // Checked on the leaving tick: the world picks its own target on the next one, which would hide a leftover
+        expect(discrete.interactTarget).toBeNull();
+    });
+
+    it('takes a press of its own to leave: not the one that opens the door, nor the one that closes its bubble', () => {
+        const { discrete } = scenario.gameState;
+        setFlag(discrete.flags, 'debug_home.has_key');
+        standBeside(door);
+
+        scenario.press({ interact: true });
+        expect(hasFlag(discrete.flags, 'debug_home.unlocked')).toBe(true);
+        expect(discrete.activeSpeech).not.toBeNull();
+        expect(discrete.gameMode).toBe('scene_2d');
+
+        scenario.press({ interact: true });
+        scenario.tick(5);
+        expect(discrete.activeSpeech).toBeNull();
+        expect(discrete.gameMode).toBe('scene_2d');
+
+        scenario.press({ interact: true });
+        expect(discrete.gameMode).toBe('world_3d');
     });
 
     it('has the resident say something new as the puzzle goes on', () => {

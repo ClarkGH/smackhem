@@ -1,6 +1,4 @@
-import type {
-    DiscreteState, GameMode, GameState, SceneId,
-} from './gameState';
+import type { GameMode, GameState, SceneId } from './gameState';
 import type { PlayerIntent } from '../services/input';
 import type { TypeSafeEventBus } from './events';
 import type { Settings } from './settings/settings';
@@ -32,11 +30,15 @@ export interface LaneBox {
     half: Vec3;
 }
 
-// What Interact does to an item while the state's match holds
+export type SceneAction = 'exit';
+
+// What Interact does to an item while the state's match holds: flags, then the line, then the action.
+// Every state needs a line or an action, or the press does nothing you can see.
 export interface SceneInteractableState extends FlagMatch {
-    line: string;
+    line?: string;
     sets?: readonly FlagId[];
     clears?: readonly FlagId[];
+    action?: SceneAction;
 }
 
 // A thing or a person: anyone who only talks is an item with lines
@@ -73,7 +75,7 @@ export const INVESTIGATION_ROOM: Readonly<Scene> = {
             id: 'debug_home.locked_door',
             box: { center: { x: 900, y: 48, z: 20 }, half: { x: 24, y: 48, z: 20 } },
             states: [
-                { requires: ['debug_home.unlocked'], line: 'It\'s open' }, // the exit replaces this in 1.7
+                { requires: ['debug_home.unlocked'], action: 'exit' },
                 {
                     requires: ['debug_home.has_key'], line: 'It opens', sets: ['debug_home.unlocked'], clears: ['debug_home.has_key'],
                 },
@@ -222,7 +224,7 @@ export class Scene2DSystem {
         const discreteState = gameState.discrete;
         const interpolatedState = gameState.interpolated;
 
-        // Back leaves until the door does (1.7). Interact is for whatever the prompt is over (1.6)
+        // Back leaves too, until 1.7b makes the door the only way out
         if (intent.back) this.exit(gameState);
 
         if (discreteState.gameMode === 'scene_2d' && discreteState.sceneIsTransitioning) {
@@ -244,22 +246,26 @@ export class Scene2DSystem {
         if (!sceneId) return;
         const target = findSceneTarget(interpolatedState.scenePosition, discreteState.sceneFacing, SCENES[sceneId], discreteState.flags);
         discreteState.interactTarget = target ? target.id : null;
-        if (intent.interact && target) this.interact(discreteState, target);
+        if (intent.interact && target) this.interact(gameState, target);
     }
 
     // Runs the item's matching state. Effects land on the press, as the bubble opens, so the key vanishes behind its own line
-    private interact(discreteState: DiscreteState, item: Readonly<SceneInteractable>): void {
+    private interact(gameState: GameState, item: Readonly<SceneInteractable>): void {
+        const discreteState = gameState.discrete;
         const { flags } = discreteState;
         const state = findSceneState(item, flags);
         if (!state) return;
-        const { line, sets, clears } = state;
+        const {
+            line, sets, clears, action,
+        } = state;
         if (clears) {
             for (let i = 0; i < clears.length; i += 1) clearFlag(flags, clears[i]);
         }
         if (sets) {
             for (let i = 0; i < sets.length; i += 1) setFlag(flags, sets[i]);
         }
-        discreteState.activeSpeech = { speakerId: item.id, line, choice: null };
+        if (line !== undefined) discreteState.activeSpeech = { speakerId: item.id, line, choice: null };
+        if (action === 'exit') this.exit(gameState);
     }
 
     // Along the ring and into depth, then facing
@@ -324,6 +330,8 @@ export class Scene2DSystem {
         discreteState.sceneIsTransitioning = false;
         interpolatedState.sceneTransitionProgress = 0.0;
         discreteState.sceneId = null;
+        // Shared with the 3D world, which doesn't pick its own until the next tick
+        discreteState.interactTarget = null;
 
         if (discreteState.savedCameraState) {
             interpolatedState.cameraPosition = { ...discreteState.savedCameraState.position };
