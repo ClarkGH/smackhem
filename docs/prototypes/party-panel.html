@@ -421,7 +421,8 @@ footer { color: var(--muted); font-size: 0.85rem; }
       <div class="group">
         <h2>Camera</h2>
         <div class="seg" id="cam-preset" role="group" aria-label="Camera angle">
-          <button type="button" data-v="ours" aria-pressed="true">Ours (15°, 7)</button>
+          <button type="button" data-v="resting" aria-pressed="true">Resting view (30°, 9)</button>
+          <button type="button" data-v="engine" aria-pressed="false">Engine today (15°, 7)</button>
           <button type="button" data-v="exploration" aria-pressed="false">Exploration</button>
           <button type="button" data-v="chrono" aria-pressed="false">Chrono Trigger</button>
           <button type="button" data-v="high" aria-pressed="false">High</button>
@@ -429,8 +430,8 @@ footer { color: var(--muted); font-size: 0.85rem; }
         <div class="field">
           <span class="field-head"><span>Rows</span></span>
           <div class="seg" id="rows" role="group" aria-label="Rows">
-            <button type="button" data-v="straight" aria-pressed="true">Straight (engine today)</button>
-            <button type="button" data-v="diagonal" aria-pressed="false">Diagonal</button>
+            <button type="button" data-v="diagonal" aria-pressed="true">Diagonal</button>
+            <button type="button" data-v="straight" aria-pressed="false">Straight (engine today)</button>
           </div>
         </div>
         <label class="check"><input type="checkbox" id="swap-sides"> Swap sides (party at the top)</label>
@@ -478,6 +479,16 @@ footer { color: var(--muted); font-size: 0.85rem; }
         <label class="check"><input type="checkbox" id="arena-closed"> Show the spot before it opens</label>
         <p class="rail-note" id="arena-readout"></p>
         <p class="rail-note">Any click or key skips to the end. With reduced motion the arena is simply already open.</p>
+      </div>
+
+      <div class="group">
+        <h2>Camera on attacks</h2>
+        <div class="seg" id="attack-cam" role="group" aria-label="Camera on attacks">
+          <button type="button" data-v="off" aria-pressed="false">Off</button>
+          <button type="button" data-v="small" aria-pressed="true">Small</button>
+          <button type="button" data-v="lively" aria-pressed="false">Lively</button>
+        </div>
+        <p class="rail-note">Press Run to see it. The camera leans toward whoever attacks, and goes back to the resting view while the menu is open. Reduced motion turns it off.</p>
       </div>
 
       <div class="group">
@@ -589,8 +600,9 @@ footer { color: var(--muted); font-size: 0.85rem; }
       <li><b>Backdrops and color vision.</b> Snow is the hardest case for the panel edge. Deuteranopia is the hardest for the ramp.</li>
       <li><b>The status row.</b> It's always there, even empty. Is the extra height worth a layout that never jumps?</li>
       <li><b>The arena opening.</b> Play it from each spot. Is it clear that the world moved out of your way? Is it too slow for the tenth fight of the day? Then shrink "Arena size" until a pan feels cramped: that's the smallest it can be.</li>
-      <li><b>Straight or diagonal rows.</b> Try both at "Ours", then with "Look down" at 30° and "Distance" at 9. Switch the party size too: one member in straight rows stands right in front of the middle enemy. Which one would you want to look at for a whole fight?</li>
-      <li><b>The camera angle.</b> "Ours" is 15° down at 7 units. Exploration is close to the first-person view: the party stands in front of the enemies and hides them. Chrono Trigger looks further down so both sides spread up the screen. With "Upright" billboards (the engine today), looking down squashes them; "Tilted to the camera" keeps them full height.</li>
+      <li><b>The camera on attacks.</b> Run a fight on Small, then Lively. Does the move help you see who hit whom, or is it just movement? Watch for a whole minute, not one attack. Enemies also attack while you choose: the camera should hold still for those.</li>
+      <li><b>Straight or diagonal rows.</b> The resting view is diagonal, 30° down and 9 away. Compare it with "Engine today" and straight rows, where a party of one stands right in front of the middle enemy.</li>
+      <li><b>The camera angle.</b> "Engine today" is 15° down at 7 units. Exploration is close to the first-person view: the party stands in front of the enemies and hides them. Chrono Trigger looks further down so both sides spread up the screen. With "Upright" billboards (the engine today), looking down squashes them; "Tilted to the camera" keeps them full height.</li>
       <li><b>Which pans earn their place.</b> Pick each one, then leave it on Shuffle with a menu open. Which would you still enjoy the twentieth time? Does any of them make you lose track of who's who?</li>
       <li><b>The overhead pan.</b> Pick "Overhead". The camera swings round and up while the cards keep their facing: they go paper-thin, show as lines from straight above, then flip back to face you. Click anything to cut it short. "Turn" and "Freeze billboards" let you stop at any point of it.</li>
       <li><b>Moving in combat.</b> Press Run: attackers run to their target, hit, and run back across the ground. Watch the menu: it only moves if someone ends up under it.</li>
@@ -671,6 +683,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
     acting: 1,
     readyQueue: [1],
     actingTimer: 0,
+    choosing: false,
     enemyTimer: 1.2,
     poisonTimer: 2,
     regenTimer: 3,
@@ -768,7 +781,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
     }
     // The menu is placed when it opens (a new actor), not every frame
     const actingMember = state.acting >= 0 && state.acting < state.size ? state.party[state.acting] : null;
-    const menuKey = `${state.acting}|${actingMember ? actingMember.hp > 0 : false}`;
+    const menuKey = `${state.acting}|${actingMember ? actingMember.hp > 0 : false}|${state.running && !state.choosing}`;
     if (menuKey !== lastMenuKey) {
       lastMenuKey = menuKey;
       placeMenu(true);
@@ -885,7 +898,10 @@ footer { color: var(--muted); font-size: 0.85rem; }
   segment('size', (v) => {
     state.size = Number(v);
     if (state.selected >= state.size) state.selected = 0;
-    if (state.acting >= state.size) state.acting = -1;
+    if (state.acting >= state.size) {
+      state.acting = -1;
+      state.choosing = false;
+    }
     state.readyQueue = state.readyQueue.filter((i) => i < state.size);
     // The party's row is centered, so a new size lines everyone up again
     positions = null;
@@ -929,6 +945,18 @@ footer { color: var(--muted); font-size: 0.85rem; }
 
   const ACTIONS = ['Attack', 'Attack', 'Tech: Spin', 'Attack', 'Tech: Bounce'];
   let actionIndex = 0;
+  // The menu is open for a moment, as if somebody were picking, then the attack plays
+  const CHOOSE_SECONDS = 0.9;
+  const ATTACK_SECONDS = 1.1;
+  const attackWith = (index) => {
+    state.choosing = false;
+    if (state.party[index].hp === 0) return;
+    showBanner(ACTIONS[actionIndex % ACTIONS.length], 0.9);
+    actionIndex += 1;
+    // Chrono Trigger style: run up to an enemy, hit, run back
+    const enemy = Math.floor(Math.random() * ENEMIES.length);
+    startMove('ally', index, positions.enemy[enemy], ATTACK_SECONDS, null);
+  };
 
   const step = (dt) => {
     for (let i = 0; i < state.size; i += 1) {
@@ -945,6 +973,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
 
     if (state.actingTimer > 0) {
       state.actingTimer -= dt;
+      if (state.choosing && state.acting !== -1 && state.actingTimer <= ATTACK_SECONDS) attackWith(state.acting);
       if (state.actingTimer <= 0 && state.acting !== -1) {
         const m = state.party[state.acting];
         m.atb = 0;
@@ -956,12 +985,8 @@ footer { color: var(--muted); font-size: 0.85rem; }
         const next = state.readyQueue.shift();
         if (next < state.size && state.party[next].hp > 0 && state.party[next].atb >= 1) {
           state.acting = next;
-          state.actingTimer = 1.1;
-          showBanner(ACTIONS[actionIndex % ACTIONS.length], 0.9);
-          actionIndex += 1;
-          // Chrono Trigger style: run up to an enemy, hit, run back
-          const enemy = Math.floor(Math.random() * ENEMIES.length);
-          startMove('ally', next, positions.enemy[enemy], 1.1, null);
+          state.actingTimer = CHOOSE_SECONDS + ATTACK_SECONDS;
+          state.choosing = true;
           break;
         }
       }
@@ -1013,6 +1038,8 @@ footer { color: var(--muted); font-size: 0.85rem; }
 
     if (alive().length === 0) {
       setRunning(false);
+      resetShot();
+      relayout();
       showBanner('The party has fallen', 3);
     }
   };
@@ -1026,6 +1053,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
     last = t;
     acc += dt;
     while (acc >= STEP) { step(STEP); acc -= STEP; }
+    if (stepShot(dt)) { updateCamera(); drawGround(); }
     render();
     requestAnimationFrame(frame);
   };
@@ -1044,6 +1072,8 @@ footer { color: var(--muted); font-size: 0.85rem; }
     state.acting = 1;
     state.readyQueue = [1];
     state.actingTimer = 0;
+    state.choosing = false;
+    resetShot();
     state.enemyTimer = 1.2;
     state.poisonTimer = 2;
     state.regenTimer = 3;
@@ -1070,7 +1100,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
     const dz = pos.z - target.z;
     const d = Math.hypot(dx, dz) || 1;
     const to = { x: target.x + (dx / d) * 0.9, z: target.z + (dz / d) * 0.9 };
-    moves.push({ pos, home: { x: pos.x, z: pos.z }, to, t: 0, duration, onHit, hit: false });
+    moves.push({ kind, pos, target, home: { x: pos.x, z: pos.z }, to, t: 0, duration, onHit, hit: false });
   };
   const stepMoves = (dt) => {
     for (let i = moves.length - 1; i >= 0; i -= 1) {
@@ -1093,6 +1123,46 @@ footer { color: var(--muted); font-size: 0.85rem; }
         moves.splice(i, 1);
       }
     }
+  };
+
+  // ---------- The camera on attacks ----------
+  // Added on top of the resting view, so it always has somewhere to come back to.
+  // lean: how far it looks from the middle of the field toward the attack (0 to 1). turn is in degrees.
+  const SHOTS = {
+    off: { lean: 0, turn: 0, zoom: 1 },
+    small: { lean: 0.35, turn: 5, zoom: 0.9 },
+    lively: { lean: 0.7, turn: 16, zoom: 0.74 },
+  };
+  const LEAN_SPEED = 5;
+  // Faster going back, and from the moment the attacker turns for home, so it's still before the next choice
+  const RETURN_SPEED = 12;
+  const RETURN_FROM = 0.6;
+  let shotStyle = 'small';
+  const shot = { x: 0, z: 0, turn: 0, zoom: 1 };
+  const resetShot = () => { shot.x = 0; shot.z = 0; shot.turn = 0; shot.zoom = 1; };
+
+  // Eases toward the oldest attack still playing, or back to rest. True if the camera moved
+  const stepShot = (dt) => {
+    const style = SHOTS[state.reduced ? 'off' : shotStyle];
+    const want = { x: 0, z: 0, turn: 0, zoom: 1 };
+    const move = moves[0];
+    // Steady while the menu is open, whoever is attacking
+    const leaning = Boolean(move) && move.t / move.duration < RETURN_FROM && !state.choosing && !idle.playing;
+    if (leaning) {
+      want.x = ((move.pos.x + move.target.x) / 2 - TARGET.x) * style.lean;
+      want.z = ((move.pos.z + move.target.z) / 2 - TARGET.z) * style.lean;
+      want.turn = move.kind === 'ally' ? style.turn : -style.turn;
+      want.zoom = style.zoom;
+    }
+    const k = 1 - Math.exp(-(leaning ? LEAN_SPEED : RETURN_SPEED) * dt);
+    let moved = false;
+    ['x', 'z', 'turn', 'zoom'].forEach((key) => {
+      if (shot[key] === want[key]) return;
+      moved = true;
+      shot[key] += (want[key] - shot[key]) * k;
+      if (Math.abs(want[key] - shot[key]) < 0.005) shot[key] = want[key];
+    });
+    return moved;
   };
 
   // ---------- Field layout: characters, the command menu, and what the HUD covers ----------
@@ -1246,7 +1316,8 @@ footer { color: var(--muted); font-size: 0.85rem; }
   // force: pick again from scratch. Otherwise the menu stays put unless it now covers the actor.
   const placeMenu = (force) => {
     const m = state.acting >= 0 && state.acting < state.size ? state.party[state.acting] : null;
-    cmd.hidden = !(m && m.hp > 0) || opening.playing || arenaClosed.checked;
+    cmd.hidden = !(m && m.hp > 0) || opening.playing || arenaClosed.checked
+      || (state.running && !state.choosing);
     if (cmd.hidden) {
       slot = null;
       markCovered();
@@ -1360,9 +1431,10 @@ footer { color: var(--muted); font-size: 0.85rem; }
   // ---------- Camera and ground ----------
   // An orbit camera looking down at the battle area, with the engine's 60° vertical field of view.
   // A low pitch is close to exploration; a high one looks down on the fight like Chrono Trigger.
-  // "Ours" is Clark's pick for battles. In the engine these are tunable constants, since debugging will move them
+  // "Resting view" is Clark's pick (2026-12-15), with diagonal rows: where the camera sits while you choose
   const PRESETS = {
-    ours: { pitch: 15, distance: 7 },
+    resting: { pitch: 30, distance: 9 },
+    engine: { pitch: 15, distance: 7 },
     exploration: { pitch: 8, distance: 11.5 },
     chrono: { pitch: 40, distance: 11 },
     high: { pitch: 62, distance: 12 },
@@ -1371,9 +1443,9 @@ footer { color: var(--muted); font-size: 0.85rem; }
   const NEAR = 0.3;
   const TARGET = { x: 0, y: 0, z: 0.5 };
   const cam = {
-    pitch: PRESETS.ours.pitch,
-    distance: PRESETS.ours.distance,
-    yaw: 0,
+    pitch: PRESETS.resting.pitch,
+    distance: PRESETS.resting.distance,
+    yaw: 40,
     billboard: 'upright',
     center: true,
     focal: (SCREEN_H / 2) / Math.tan(FOV / 2),
@@ -1388,7 +1460,8 @@ footer { color: var(--muted); font-size: 0.85rem; }
   // An orbit round TARGET: pitch looks down, yaw turns round the vertical axis
   const updateCamera = () => {
     const a = (cam.pitch * Math.PI) / 180;
-    const b = (cam.yaw * Math.PI) / 180;
+    const b = ((cam.yaw + shot.turn) * Math.PI) / 180;
+    const distance = cam.distance * shot.zoom;
     const s = Math.sin(a);
     const c = Math.cos(a);
     const sb = Math.sin(b);
@@ -1396,7 +1469,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
     cam.r = { x: cb, y: 0, z: -sb };
     cam.f = { x: sb * c, y: -s, z: cb * c };
     cam.u = { x: sb * s, y: c, z: cb * s };
-    cam.pos = { x: TARGET.x - cam.distance * c * sb, y: TARGET.y + cam.distance * s, z: TARGET.z - cam.distance * c * cb };
+    cam.pos = { x: TARGET.x + shot.x - distance * c * sb, y: TARGET.y + distance * s, z: TARGET.z + shot.z - distance * c * cb };
     // Off-center projection: the view's center sits in the middle of the open field, not the middle of the screen
     cam.cy = cam.center ? (banner.offsetHeight + panel.offsetTop) / 2 : SCREEN_H / 2;
   };
@@ -1822,6 +1895,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
   };
   const startOpening = () => {
     setRunning(false);
+    resetShot();
     arenaClosed.checked = false;
     if (state.reduced) {
       relayout();
@@ -1912,6 +1986,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
   ['pointerdown', 'keydown', 'wheel'].forEach((type) => document.addEventListener(type, noteInput, true));
   idle.lastInput = performance.now();
   $('idle-play').addEventListener('click', startIdle);
+  segment('attack-cam', (v) => { shotStyle = v; });
   segment('pan', (v) => { panChoice = v; startIdle(); });
   // Waiting on the player: a menu is open, the fight isn't running, and nothing has been pressed for a while
   setInterval(() => {
