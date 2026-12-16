@@ -12,6 +12,7 @@
         - [Double-buffered Queue](#double-buffered-queue)
         - [MPSC Queue](#mpsc-queue)
     - [Global State management](#global-state-management)
+        - [Why events don't change state](#why-events-dont-change-state)
 - [Event Reference](#event-reference)
     - [Mode and World Events](#mode-and-world-events)
     - [Audio Events](#audio-events)
@@ -264,6 +265,20 @@ Not interpolated yet: the instance character and the 2D scene character. They mo
 (Screen tearing, horizontal split lines, is a different problem. It comes from how the browser and the OS present frames, for example NVIDIA on X11, and the game can't fix it.)
 
 **State that can change without an event.** Quitting to the main menu replaces the state's contents directly, and loading a save will too. A listener that needs a value at the moment it acts (modeAudio's bed for the time of day) reads it from `GameState` then, rather than remembering the last event that mentioned it. Whatever replaces state wholesale publishes `game_mode_changed` afterwards, so mode listeners rebuild from it.
+
+#### Why events don't change state
+
+An event like `game_mode_changed` is news: it says something already happened. The system making the change writes the state first, then publishes, and listeners only react.
+
+An early version did it backward. Systems published `game_mode_changed`, and a listener in `GameLoop` wrote the new mode. That causes three problems:
+
+- **The state is wrong until the flush.** The event says the mode changed, but anything that reads it before then still sees the old one.
+- **Listener order starts to matter.** A listener that runs before the one writing the mode sees the old mode, and one that runs after it sees the new one.
+- **It's hard to trace.** The code that decides on the change and the code that makes it are in different places.
+
+Events ending in `_requested` are different: they ask instead of announce. `battle_requested` asks `BattleSystem` to start a fight, and `BattleSystem` can ignore it, for example when a fight is already running. If it does start one, it changes the mode itself and then publishes `game_mode_changed`.
+
+When moving a write out of a listener, read the old value first (Pitfall 4 [below](#pitfalls-to-avoid)).
 
 ## Event Reference
 

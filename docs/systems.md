@@ -30,6 +30,7 @@ How each part of the game works: the world and its chunks, shapes, input, instan
 - [Collision System](#collision-system)
 - [Interaction System](#interaction-system)
 - [Scene System](#scene-system)
+  - [Measuring on the Ring](#measuring-on-the-ring)
 - [Menu System](#menu-system)
 - [Navigation](#navigation)
 
@@ -447,6 +448,43 @@ The 2D scene system (more TBD). Entered by answering Yes at an entrance in the 3
 - **Interactables** are boxes on the lane. Shown ones are solid: you move one axis at a time, so you slide along them, and touching doesn't block. Hidden ones aren't drawn or solid.
 - **Targeting:** the nearest shown interactable in front of you and in your part of the lane is the `interactTarget`, the same field NPCs use in 3D. The prompt shows over it.
 - **States:** Interact runs the target's first state whose flags match. A state can set or clear flags, say a line, and run an action, in that order. That's how the key opens the door, and how the open door lets you out (`exit`, the only action so far). Every state has a line or an action, and the last one always matches, so Interact always does something. People are interactables too: someone to talk to is an item whose states only have lines.
+
+### Measuring on the Ring
+
+The 2D room has no ends: walk far enough one way and you're back where you started. So there are always two ways to get anywhere, and the game needs the shorter one. The examples use a ring 1,000 units long; the real room is longer.
+
+![The same two spots are 980 apart on a flat line, but only 20 apart on a ring](ring-seam.svg)
+
+Subtracting the two positions only knows about the line on the left. The key would look 980 away when it's right beside you: out of reach, and drawn far off screen. Two small functions in [lane.ts](../src/core/lane.ts) fix that.
+
+**`wrapX` puts any position back on the ring.** It uses `%` twice because JavaScript keeps the minus sign: `-10 % 1000` is `-10`, not `990`.
+
+| Step | 10 past the left end | Already on the ring |
+|---|---|---|
+| Start | -10 | 10 |
+| `% ring`: within one lap | -10 | 10 |
+| `+ ring`: never negative | 990 | 1010 |
+| `% ring`: back under the ring's length | **990** | **10** |
+
+**`dx` finds the short way.** It works out the forward distance, then checks it against half the ring. The two ways always add up to the whole ring, so if forward is more than half, backward must be less.
+
+```mermaid
+flowchart TD
+    A["Subtract: key - you"] --> B["wrapX: how far is it<br/>if you only walk forward?"]
+    B --> C{"More than<br/>half the ring?"}
+    C -- "No (20)" --> D["Keep it: 20<br/>walk forward"]
+    C -- "Yes (980)" --> E["Subtract the ring: 980 - 1000 = -20<br/>walk backward"]
+```
+
+| | You at 990, key at 10 | You at 10, key at 990 |
+|---|---|---|
+| Call | `dx(10, 990, 1000)` | `dx(990, 10, 1000)` |
+| Subtract | -980 | 980 |
+| Wrap: the forward distance | 20 | 980 |
+| Over 500? | No, keep it | Yes, subtract 1000 |
+| **Result** | **20**, walk forward | **-20**, walk backward |
+
+The number is how far. The sign is which way.
 
 ## Menu System
 

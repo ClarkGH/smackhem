@@ -55,9 +55,19 @@ The ladder, from [LEARNING.md](docs/LEARNING.md):
 2. **Plan**: when the approach isn't clear yet. Propose and wait for approval.
 3. **Agent**: only once the context is all there and Clark has said go.
 
-- Clark writes the seam (interfaces, types), Claude fills in the body.
+- Claude writes the seam (interfaces, types) and the body. Clark reviews, and explains each slice back before the next one starts. Clark wants to learn, and slow and methodical work makes you and him "happy AF" with stronger results.
 - One moving part per slice. Tests green before the next slice starts.
 - Small diffs. No drive-by refactors, no speculative abstraction (YAGNI).
 - After a slice, ask Clark questions about the why instead of supplying it. Don't write his reasoning for him.
 - Docs edits: propose them, don't make them silently. No tooling should auto-edit docs.
 - No parallel agents or worktrees writing code.
+
+## Learning
+
+Claude writes most of the code, so explaining it back is how Clark stays the one who understands it.
+
+- Clark explains first, from memory and in his own words. "I don't know" is a fine answer: go through it together.
+- Check his answer against the code, not from memory. Say plainly what's right, what's wrong and what's missing.
+- One learning moratorium per major feature, before the next one starts.
+- One topic at a time, in conversation. Where it helps, finish with something small for him to change or rebuild himself.
+- [docs/LEARNING.md](docs/LEARNING.md) is his to write. Suggest a topic for it, never the text.

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" font-family="system-ui, sans-serif" font-size="16" fill="#1f2933" role="img" aria-labelledby="t d">
+  <title id="t">The same two spots, measured on a flat line and on the ring</title>
+  <desc id="d">On a flat line from 0 to 1000, you at 990 and the key at 10 are 980 apart. Joined into a ring, the same two spots are 20 apart across the seam.</desc>
+  <defs>
+    <marker id="long" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 10 5 0 10z" fill="#b45309"/></marker>
+    <marker id="short" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0 10 5 0 10z" fill="#1d4ed8"/></marker>
+  </defs>
+  <rect width="900" height="430" rx="12" fill="#f8fafc"/>
+  <path d="M450 40V390" stroke="#cbd5e1"/>
+
+  <g text-anchor="middle">
+    <text x="225" y="50" font-size="20" font-weight="700">Plain subtraction sees a line</text>
+    <text x="675" y="50" font-size="20" font-weight="700">The room is a ring</text>
+
+    <path d="M50 240H400" stroke="#64748b" stroke-width="6" stroke-linecap="round"/>
+    <path d="M358 180H92" stroke="#b45309" stroke-width="4" stroke-dasharray="10 7" marker-end="url(#long)"/>
+    <text x="225" y="165" font-size="22" font-weight="700" fill="#b45309">980 apart</text>
+    <circle cx="80" cy="240" r="13" fill="#facc15" stroke="#1f2933" stroke-width="2"/>
+    <circle cx="370" cy="240" r="13" fill="#1f2933"/>
+    <text x="80" y="216">Key, 10</text>
+    <text x="370" y="216">You, 990</text>
+    <g fill="#52606d"><text x="50" y="282">0</text><text x="225" y="282">500</text><text x="400" y="282">1000</text></g>
+
+    <circle cx="675" cy="245" r="120" fill="none" stroke="#64748b" stroke-width="6"/>
+    <path d="M675 113V137M675 353V377" stroke="#64748b" stroke-width="3"/>
+    <path d="M634 103A148 148 0 0 1 716 103" fill="none" stroke="#1d4ed8" stroke-width="5" marker-end="url(#short)"/>
+    <text x="675" y="86" font-size="22" font-weight="700" fill="#1d4ed8">20 apart</text>
+    <path d="M640 162A90 90 0 1 0 710 162" fill="none" stroke="#b45309" stroke-width="3" stroke-dasharray="10 7" marker-end="url(#long)"/>
+    <text x="675" y="240" fill="#b45309">980,</text>
+    <text x="675" y="262" fill="#b45309">the long way</text>
+    <circle cx="720" cy="134" r="13" fill="#facc15" stroke="#1f2933" stroke-width="2"/>
+    <circle cx="630" cy="134" r="13" fill="#1f2933"/>
+    <text x="742" y="126" text-anchor="start">Key, 10</text>
+    <text x="608" y="126" text-anchor="end">You, 990</text>
+    <g fill="#52606d"><text x="675" y="156" font-size="14">0 = 1000</text><text x="675" y="398">500</text></g>
+    <text x="225" y="398" font-size="14" fill="#52606d">Not to scale</text>
+  </g>
+</svg>
