@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Smackhem Party Panel</title>
+<title>Smackhem Battle Prototype</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
@@ -384,7 +384,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
 <div class="wrap">
   <header>
     <p class="eyebrow">Battle spike · prototype</p>
-    <h1>Party panel</h1>
+    <h1>Battle prototype</h1>
     <p>A throwaway check of the battle HUD's draft visual direction (see <code>docs/battle.md</code>): two rows per member, HP and TP bars at half width with the numbers inside, a status row, an ATB ring around the portrait, and the green to black HP ramp. Drag the sliders, or press Run to watch it fill and drain like a fight. Characters are placeholder shapes.</p>
     <p>The battle screen is a fixed 16:9 game view that scales to fit, so text scale is relative to the screen, as it would be in the game. The game isn't designed for phones or touch: only the controls around the screen rearrange on a small window.</p>
   </header>
@@ -426,6 +426,14 @@ footer { color: var(--muted); font-size: 0.85rem; }
           <button type="button" data-v="chrono" aria-pressed="false">Chrono Trigger</button>
           <button type="button" data-v="high" aria-pressed="false">High</button>
         </div>
+        <div class="field">
+          <span class="field-head"><span>Rows</span></span>
+          <div class="seg" id="rows" role="group" aria-label="Rows">
+            <button type="button" data-v="straight" aria-pressed="true">Straight (engine today)</button>
+            <button type="button" data-v="diagonal" aria-pressed="false">Diagonal</button>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="swap-sides"> Swap sides (party at the top)</label>
         <div class="field">
           <div class="field-head"><label for="pitch">Look down</label><span class="val" id="pitch-val"></span></div>
           <input type="range" id="pitch" min="5" max="75" step="1">
@@ -550,6 +558,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
       <li><b>Numbers over the fill edge.</b> Drag HP slowly through the middle. The digits change ink where the fill ends; check they stay readable at every value.</li>
       <li><b>Backdrops and color vision.</b> Snow is the hardest case for the panel edge. Deuteranopia is the hardest for the ramp.</li>
       <li><b>The status row.</b> It's always there, even empty. Is the extra height worth a layout that never jumps?</li>
+      <li><b>Straight or diagonal rows.</b> Try both at "Ours", then with "Look down" at 30° and "Distance" at 9. Switch the party size too: one member in straight rows stands right in front of the middle enemy. Which one would you want to look at for a whole fight?</li>
       <li><b>The camera angle.</b> "Ours" is 15° down at 7 units. Exploration is close to the first-person view: the party stands in front of the enemies and hides them. Chrono Trigger looks further down so both sides spread up the screen. With "Upright" billboards (the engine today), looking down squashes them; "Tilted to the camera" keeps them full height.</li>
       <li><b>The idle pan.</b> Press "Play idle pan", or leave a menu open for 8 seconds. The camera swings round and up while the cards keep their facing: they go paper-thin, show as lines from straight above, then flip back to face you. Click anything to cut it short. "Turn" and "Freeze billboards" let you stop at any point of it.</li>
       <li><b>Moving in combat.</b> Press Run: attackers run to their target, hit, and run back across the ground. Watch the menu: it only moves if someone ends up under it.</li>
@@ -846,6 +855,9 @@ footer { color: var(--muted); font-size: 0.85rem; }
     if (state.selected >= state.size) state.selected = 0;
     if (state.acting >= state.size) state.acting = -1;
     state.readyQueue = state.readyQueue.filter((i) => i < state.size);
+    // The party's row is centered, so a new size lines everyone up again
+    positions = null;
+    moves.length = 0;
     buildPanel();
     buildProps();
     buildMemberPick();
@@ -937,7 +949,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
           t.hp = Math.max(0, t.hp - dmg);
           if (t.hp === 0) { t.atb = 0; }
         });
-        if (state.bannerTimer <= 0) showBanner(`${ENEMIES[attacker][2]} uses Scratch`, 0.8);
+        if (state.bannerTimer <= 0) showBanner(`${ENEMIES[attacker]} uses Scratch`, 0.8);
       }
     }
 
@@ -1066,12 +1078,15 @@ footer { color: var(--muted); font-size: 0.85rem; }
   const showSafe = $('show-safe');
   const props = [];
   // World units on the ground (x right, z away from the camera). Sizes match the NPC billboards (1 unit)
-  const ENEMIES = [[-3, 2.4, 'Goatee A'], [0, 3.2, 'Goatee B'], [3, 2.2, 'Goatee C']];
-  const ALLIES = [[-3.6, -1.6], [-1.2, -2.2], [1.2, -1.8], [3.6, -2.3]];
+  const ENEMIES = ['Goatee A', 'Goatee B', 'Goatee C'];
+  // The engine's rows (battleField.ts): 3.5 units between the two lines, 1.5 between neighbors
+  const ROWS = { nearZ: -1.25, farZ: 2.25, spacing: 1.5 };
+  const swapSides = $('swap-sides');
+  const rowOf = (count, z) => Array.from({ length: count }, (_, i) => ({ x: (i - (count - 1) / 2) * ROWS.spacing, z }));
   const SIZE = { ally: 1, enemy: 0.85 };
   // Where characters may stand: the battle area, a rectangle on the ground
   const AREA = { x0: -5.5, x1: 5.5, z0: -2.8, z1: 4.5 };
-  // Kept across rebuilds, so a drag survives changing the party size
+  // null until buildProps lines everyone up again
   let positions = null;
   let lastMenuKey = '';
   let slot = null;
@@ -1299,14 +1314,14 @@ footer { color: var(--muted); font-size: 0.85rem; }
   const buildProps = () => {
     if (!positions) {
       positions = {
-        enemy: ENEMIES.map((e) => ({ x: e[0], z: e[1] })),
-        ally: ALLIES.map((a) => ({ x: a[0], z: a[1] })),
+        enemy: rowOf(ENEMIES.length, swapSides.checked ? ROWS.nearZ : ROWS.farZ),
+        ally: rowOf(state.size, swapSides.checked ? ROWS.farZ : ROWS.nearZ),
       };
     }
     propsEl.innerHTML = '';
     shadowsEl.innerHTML = '';
     props.length = 0;
-    for (let i = 0; i < ENEMIES.length; i += 1) addProp('enemy', i, ENEMIES[i][2], positions.enemy[i]);
+    for (let i = 0; i < ENEMIES.length; i += 1) addProp('enemy', i, ENEMIES[i], positions.enemy[i]);
     for (let i = 0; i < state.size; i += 1) addProp('ally', i, state.party[i].name, positions.ally[i]);
   };
 
@@ -1548,7 +1563,21 @@ footer { color: var(--muted); font-size: 0.85rem; }
     $('distance-val').textContent = `${cam.distance} units`;
     $('yaw-val').textContent = `${cam.yaw}°`;
   };
-  yawIn.addEventListener('input', () => { cam.yaw = Number(yawIn.value); syncCam(); relayout(); });
+  // Diagonal rows are straight rows seen from an angle. 40° is where the sides hide each other least at 15° down
+  const ROW_TURN = { straight: 0, diagonal: 40 };
+  const syncRows = () => {
+    $('rows').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(ROW_TURN[b.dataset.v] === cam.yaw)));
+  };
+  segment('rows', (v) => { cam.yaw = ROW_TURN[v]; syncCam(); relayout(); placeMenu(true); });
+  yawIn.addEventListener('input', () => { cam.yaw = Number(yawIn.value); syncCam(); syncRows(); relayout(); });
+  swapSides.addEventListener('change', () => {
+    positions = null;
+    moves.length = 0;
+    buildProps();
+    relayout();
+    placeMenu(true);
+    render();
+  });
   freezeIn.addEventListener('change', () => {
     idle.release = 0;
     for (let i = 0; i < props.length; i += 1) props[i].frozen = freezeIn.checked ? liveFacing(props[i]) : null;
