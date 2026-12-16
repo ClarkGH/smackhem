@@ -458,12 +458,42 @@ footer { color: var(--muted); font-size: 0.85rem; }
       </div>
 
       <div class="group">
+        <h2>Arena</h2>
+        <div class="btns">
+          <button class="btn primary" id="open-play" type="button">Play opening</button>
+        </div>
+        <div class="field">
+          <label for="spot">Where the fight starts</label>
+          <select id="spot">
+            <option value="walls">Among walls</option>
+            <option value="town">Town crossroads</option>
+            <option value="pillars">Pillar forest</option>
+            <option value="field">Open field</option>
+          </select>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="arena-size">Arena size</label><span class="val" id="arena-size-val"></span></div>
+          <input type="range" id="arena-size" min="6" max="20" step="0.5" value="10">
+        </div>
+        <label class="check"><input type="checkbox" id="arena-closed"> Show the spot before it opens</label>
+        <p class="rail-note" id="arena-readout"></p>
+        <p class="rail-note">Any click or key skips to the end. With reduced motion the arena is simply already open.</p>
+      </div>
+
+      <div class="group">
         <h2>Idle pan</h2>
+        <div class="seg" id="pan" role="group" aria-label="Which pan plays">
+          <button type="button" data-v="shuffle" aria-pressed="true">Shuffle</button>
+          <button type="button" data-v="overhead" aria-pressed="false">Overhead (paper gag)</button>
+          <button type="button" data-v="enemySide" aria-pressed="false">Enemies' side</button>
+          <button type="button" data-v="circle" aria-pressed="false">Full circle</button>
+          <button type="button" data-v="low" aria-pressed="false">Low and close</button>
+        </div>
         <div class="btns">
           <button class="btn" id="idle-play" type="button">Play idle pan</button>
         </div>
         <label class="check"><input type="checkbox" id="idle-auto" checked> Play after 8 s with no input while a menu is open</label>
-        <p class="rail-note">Any click or key cuts it short. Reduced motion skips it.</p>
+        <p class="rail-note">Picking one plays it. Shuffle never plays the same one twice in a row, and keeps the paper gag rare (about 1 in 8). Any click or key cuts it short. Reduced motion skips it.</p>
       </div>
 
       <div class="group">
@@ -558,9 +588,11 @@ footer { color: var(--muted); font-size: 0.85rem; }
       <li><b>Numbers over the fill edge.</b> Drag HP slowly through the middle. The digits change ink where the fill ends; check they stay readable at every value.</li>
       <li><b>Backdrops and color vision.</b> Snow is the hardest case for the panel edge. Deuteranopia is the hardest for the ramp.</li>
       <li><b>The status row.</b> It's always there, even empty. Is the extra height worth a layout that never jumps?</li>
+      <li><b>The arena opening.</b> Play it from each spot. Is it clear that the world moved out of your way? Is it too slow for the tenth fight of the day? Then shrink "Arena size" until a pan feels cramped: that's the smallest it can be.</li>
       <li><b>Straight or diagonal rows.</b> Try both at "Ours", then with "Look down" at 30° and "Distance" at 9. Switch the party size too: one member in straight rows stands right in front of the middle enemy. Which one would you want to look at for a whole fight?</li>
       <li><b>The camera angle.</b> "Ours" is 15° down at 7 units. Exploration is close to the first-person view: the party stands in front of the enemies and hides them. Chrono Trigger looks further down so both sides spread up the screen. With "Upright" billboards (the engine today), looking down squashes them; "Tilted to the camera" keeps them full height.</li>
-      <li><b>The idle pan.</b> Press "Play idle pan", or leave a menu open for 8 seconds. The camera swings round and up while the cards keep their facing: they go paper-thin, show as lines from straight above, then flip back to face you. Click anything to cut it short. "Turn" and "Freeze billboards" let you stop at any point of it.</li>
+      <li><b>Which pans earn their place.</b> Pick each one, then leave it on Shuffle with a menu open. Which would you still enjoy the twentieth time? Does any of them make you lose track of who's who?</li>
+      <li><b>The overhead pan.</b> Pick "Overhead". The camera swings round and up while the cards keep their facing: they go paper-thin, show as lines from straight above, then flip back to face you. Click anything to cut it short. "Turn" and "Freeze billboards" let you stop at any point of it.</li>
       <li><b>Moving in combat.</b> Press Run: attackers run to their target, hit, and run back across the ground. Watch the menu: it only moves if someone ends up under it.</li>
       <li><b>Nobody gets covered.</b> Any character the HUD covers gets a dashed outline, and "Show the open field" draws where characters should stay. Try 2× text with four members: the panel grows, the open field shrinks, and the battle area would have to shrink with it.</li>
       <li><b>The menu moves only when it has to.</b> It starts beside the party panel, in the HUD band and off the field. Drag the acting character (the one with the ring) under it and let go: the menu moves once, to the next free slot. It doesn't follow anyone, so it never jitters while characters move.</li>
@@ -1121,7 +1153,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
 
   // Projects a character's card (standing on its feet) and its blob shadow onto the screen
   const place = (p) => {
-    const size = SIZE[p.kind];
+    const size = SIZE[p.kind] * popOf(p.pos);
     const face = facingOf(p);
     // The card's right, as seen from the side it faces
     const rx = -face.z;
@@ -1137,9 +1169,9 @@ footer { color: var(--muted); font-size: 0.85rem; }
     const TR = corner(1, 1);
     const BL = corner(-1, 0);
     const BR = corner(1, 0);
-    const visible = Boolean(feet && TL && TR && BL && BR);
+    const visible = Boolean(size > 0 && feet && TL && TR && BL && BR);
     p.el.hidden = !visible;
-    p.shadow.hidden = !feet;
+    p.shadow.hidden = !feet || size <= 0;
     if (!visible) {
       p.screen = null;
       return;
@@ -1214,7 +1246,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
   // force: pick again from scratch. Otherwise the menu stays put unless it now covers the actor.
   const placeMenu = (force) => {
     const m = state.acting >= 0 && state.acting < state.size ? state.party[state.acting] : null;
-    cmd.hidden = !(m && m.hp > 0);
+    cmd.hidden = !(m && m.hp > 0) || opening.playing || arenaClosed.checked;
     if (cmd.hidden) {
       slot = null;
       markCovered();
@@ -1414,15 +1446,72 @@ footer { color: var(--muted); font-size: 0.85rem; }
     snow: { skyTop: '#c4d6e7', skyLow: '#f4f8fb', ground: '#f1f4f7', grid: '#dde4ea', area: 'rgba(60,90,130,0.07)', areaLine: 'rgba(60,90,130,0.5)', rock: [176, 186, 200] },
   };
 
-  // A few flat-shaded rocks and blocks out in the world, like the engine's geometry
-  const SCENERY = [
+  // ---------- The arena: a round clearing that grows from the middle of the fight and pushes the world out ----------
+  // It's for show. Each piece keeps its real spot and is only drawn farther out.
+  const FAR = [
     { type: 'pyramid', x: -11, z: 13, s: 3 },
     { type: 'pyramid', x: 8, z: 17, s: 4 },
-    { type: 'cube', x: 12, z: 8, s: 2 },
-    { type: 'cube', x: -14, z: 5, s: 2.5 },
+    { type: 'box', x: 12, z: 8, w: 2, d: 2, h: 2 },
+    { type: 'box', x: -14, z: 5, w: 2.5, d: 2.5, h: 2.5 },
     { type: 'pyramid', x: 1, z: 26, s: 7 },
-    { type: 'cube', x: -4, z: 20, s: 1.8 },
+    { type: 'box', x: -4, z: 20, w: 1.8, d: 1.8, h: 1.8 },
+    { type: 'pyramid', x: -9, z: -14, s: 3 },
+    { type: 'box', x: 10, z: -11, w: 2, d: 2, h: 3 },
   ];
+  const wall = (x, z, w, d, h = 3) => ({ type: 'box', x, z, w, d, h });
+  const pillars = () => {
+    const out = [];
+    for (let x = -7.5; x <= 7.5; x += 2.5) for (let z = -7; z <= 8; z += 2.5) out.push(wall(x, z, 0.7, 0.7));
+    return out;
+  };
+  const SPOTS = {
+    walls: [wall(-2.6, 1, 0.5, 8), wall(2.4, -2, 0.5, 6), wall(5, 4, 4, 0.5), wall(-5.5, -3, 3, 0.5), wall(1, 6, 1.5, 1.5, 4), { type: 'pyramid', x: -5, z: 5, s: 2 }],
+    town: [wall(-5.5, 5, 6, 5, 4), wall(5.5, 5, 6, 5, 3), wall(-5.5, -4, 6, 5, 3), wall(5.5, -4, 6, 5, 4), wall(-1, 2, 0.8, 0.8, 0.8)],
+    pillars: pillars(),
+    field: [wall(3, 3, 1, 1, 1), { type: 'pyramid', x: -3.5, z: 2, s: 1.6 }],
+  };
+  const arena = { radius: 10, spot: 'walls' };
+  const arenaClosed = $('arena-closed');
+  const opening = { playing: false, t: 0, last: 0, base: null };
+  const OPEN_SECONDS = 1.8;
+  const HOLD_SECONDS = 0.35;
+
+  // How open it is: 0 is the untouched world, 1 the full arena
+  const openness = () => {
+    if (opening.playing) {
+      const t = Math.min(1, Math.max(0, (opening.t - HOLD_SECONDS) / (OPEN_SECONDS - HOLD_SECONDS)));
+      return 1 - (1 - t) ** 3;
+    }
+    return arenaClosed.checked ? 0 : 1;
+  };
+  // Fighters grow in once the clearing has reached them
+  const popOf = (pos) => {
+    const reached = arena.radius * openness() - Math.hypot(pos.x - TARGET.x, pos.z - TARGET.z);
+    return clamp01(reached / 1.5);
+  };
+
+  const halfOf = (o) => (o.type === 'pyramid' ? { x: o.s / 2, z: o.s / 2 } : { x: o.w / 2, z: o.d / 2 });
+  // How far each piece slides at full open: the arena's radius, plus whatever its near corner still needs
+  const slideOf = (o) => {
+    const dx = o.x - TARGET.x;
+    const dz = o.z - TARGET.z;
+    const d = Math.hypot(dx, dz);
+    const dir = d > 0.01 ? { x: dx / d, z: dz / d } : { x: 0, z: 1 };
+    const half = halfOf(o);
+    const gapAt = (slide) => Math.hypot(
+      Math.max(0, Math.abs(dx + dir.x * slide) - half.x),
+      Math.max(0, Math.abs(dz + dir.z * slide) - half.z),
+    );
+    let slide = arena.radius;
+    while (gapAt(slide) < arena.radius + 0.5) slide += 0.25;
+    return { dir, slide };
+  };
+  let scenery = [];
+  const buildScenery = () => {
+    scenery = SPOTS[arena.spot].concat(FAR).map((o) => ({ o, ...slideOf(o) }));
+  };
+  buildScenery();
+
   const LIGHT = (() => {
     const l = { x: -0.45, y: 0.8, z: -0.4 };
     const n = Math.hypot(l.x, l.y, l.z);
@@ -1437,16 +1526,19 @@ footer { color: var(--muted); font-size: 0.85rem; }
     return { x: nx / n, y: ny / n, z: nz / n };
   };
 
-  const sceneryFaces = (o) => {
-    const h = o.s / 2;
-    const P = (x, y, z) => ({ x: o.x + x, y, z: o.z + z });
+  const sceneryFaces = ({ o, dir, slide }) => {
+    const out = slide * openness();
+    const P = (x, y, z) => ({ x: o.x + dir.x * out + x, y, z: o.z + dir.z * out + z });
     if (o.type === 'pyramid') {
+      const h = o.s / 2;
       const apex = P(0, o.s, 0);
       const b = [P(-h, 0, -h), P(h, 0, -h), P(h, 0, h), P(-h, 0, h)];
       return [[b[0], b[1], apex], [b[1], b[2], apex], [b[2], b[3], apex], [b[3], b[0], apex]];
     }
-    const lo = [P(-h, 0, -h), P(h, 0, -h), P(h, 0, h), P(-h, 0, h)];
-    const hi = [P(-h, o.s, -h), P(h, o.s, -h), P(h, o.s, h), P(-h, o.s, h)];
+    const w = o.w / 2;
+    const d = o.d / 2;
+    const lo = [P(-w, 0, -d), P(w, 0, -d), P(w, 0, d), P(-w, 0, d)];
+    const hi = [P(-w, o.h, -d), P(w, o.h, -d), P(w, o.h, d), P(-w, o.h, d)];
     return [
       [lo[0], lo[1], hi[1], hi[0]], [lo[1], lo[2], hi[2], hi[1]], [lo[2], lo[3], hi[3], hi[2]],
       [lo[3], lo[0], hi[0], hi[3]], [hi[0], hi[1], hi[2], hi[3]],
@@ -1469,6 +1561,45 @@ footer { color: var(--muted); font-size: 0.85rem; }
     const pb = toScreen(vb);
     ctx.moveTo(pa.x, pa.y);
     ctx.lineTo(pb.x, pb.y);
+  };
+
+  // A flat polygon cut at the near plane, in screen points, so one reaching behind the camera still draws
+  const projectPolygon = (verts) => {
+    const views = verts.map((v) => toView(v.x, v.y, v.z));
+    const out = [];
+    for (let i = 0; i < views.length; i += 1) {
+      const a = views[i];
+      const b = views[(i + 1) % views.length];
+      if (a.z >= NEAR) out.push(a);
+      if ((a.z >= NEAR) !== (b.z >= NEAR)) {
+        const t = (NEAR - a.z) / (b.z - a.z);
+        out.push({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: NEAR });
+      }
+    }
+    return out.map(toScreen);
+  };
+  const tracePolygon = (pts) => {
+    ctx.beginPath();
+    pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+    ctx.closePath();
+  };
+
+  const RIM_POINTS = 72;
+  const drawArena = (pal) => {
+    const radius = arena.radius * openness();
+    if (radius <= 0) return;
+    const rim = Array.from({ length: RIM_POINTS }, (_, i) => {
+      const a = (i / RIM_POINTS) * Math.PI * 2;
+      return { x: TARGET.x + Math.cos(a) * radius, y: 0, z: TARGET.z + Math.sin(a) * radius };
+    });
+    tracePolygon(projectPolygon(rim));
+    ctx.fillStyle = pal.area;
+    ctx.fill();
+    ctx.strokeStyle = pal.areaLine;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    rim.forEach((a, i) => { const b = rim[(i + 1) % RIM_POINTS]; groundLine(a.x, a.z, b.x, b.z); });
+    ctx.stroke();
   };
 
   const drawGround = () => {
@@ -1503,9 +1634,11 @@ footer { color: var(--muted); font-size: 0.85rem; }
       ctx.fillRect(0, horizon, SCREEN_W, 90);
     }
 
-    // The battle area
+    drawArena(pal);
+
+    // The battle area, where characters can be dragged
     const corners = areaCorners().map(([x, z]) => project(x, 0, z));
-    if (corners.every(Boolean)) {
+    if (showSafe.checked && corners.every(Boolean)) {
       ctx.beginPath();
       corners.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
       ctx.closePath();
@@ -1520,24 +1653,22 @@ footer { color: var(--muted); font-size: 0.85rem; }
 
     // Scenery, far faces first, back faces skipped
     const faces = [];
-    SCENERY.forEach((o) => {
-      sceneryFaces(o).forEach((verts) => {
+    scenery.forEach((piece) => {
+      sceneryFaces(piece).forEach((verts) => {
         const n = faceNormal(verts[0], verts[1], verts[2]);
         let cx = 0; let cy = 0; let cz = 0;
         verts.forEach((v) => { cx += v.x; cy += v.y; cz += v.z; });
         cx /= verts.length; cy /= verts.length; cz /= verts.length;
         if (n.x * (cam.pos.x - cx) + n.y * (cam.pos.y - cy) + n.z * (cam.pos.z - cz) <= 0) return;
-        const pts = verts.map((v) => project(v.x, v.y, v.z));
-        if (!pts.every(Boolean)) return;
+        const pts = projectPolygon(verts);
+        if (pts.length < 3) return;
         const light = 0.45 + 0.55 * Math.max(0, n.x * LIGHT.x + n.y * LIGHT.y + n.z * LIGHT.z);
         faces.push({ pts, light, depth: toView(cx, cy, cz).z });
       });
     });
     faces.sort((p, q) => q.depth - p.depth);
     faces.forEach((f) => {
-      ctx.beginPath();
-      f.pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      ctx.closePath();
+      tracePolygon(f.pts);
       ctx.fillStyle = `rgb(${pal.rock.map((ch) => Math.round(ch * f.light)).join(',')})`;
       ctx.fill();
     });
@@ -1548,7 +1679,10 @@ footer { color: var(--muted); font-size: 0.85rem; }
     updateCamera();
     drawGround();
     for (let i = 0; i < props.length; i += 1) place(props[i]);
-    placeMenu(false);
+    // A pan sweeps characters past the menu, which shouldn't hop out of their way
+    if (idle.playing) markCovered();
+    else placeMenu(false);
+    if (!idle.playing && !opening.playing) syncArena();
   };
 
   const pitchIn = $('pitch');
@@ -1599,20 +1733,111 @@ footer { color: var(--muted); font-size: 0.85rem; }
   syncCam();
 
   // ---------- Idle pan: the comedy beat ----------
-  // The camera swings round and up to look straight down while the cards keep the facing they had,
-  // so they go paper-thin, then show as lines from above, and flip back to face you at the end.
   const IDLE_AFTER_MS = 8000;
-  const TOP_PITCH = 84;
   const RELEASE_SECONDS = 0.35;
-  // t in seconds; yaw is added to the resting camera; top blends pitch from resting to TOP_PITCH
-  const IDLE_KEYS = [
-    { t: 0, yaw: 0, top: 0 },
-    { t: 1.4, yaw: 75, top: 0.1 },
-    { t: 3.0, yaw: 95, top: 1 },
-    { t: 4.3, yaw: 95, top: 1 },
-    { t: 5.8, yaw: 0, top: 0 },
-  ];
-  const idle = { playing: false, releasing: false, t: 0, release: 1, base: null, lastInput: 0, last: 0 };
+  // Each pan starts and ends on the resting view. t in seconds; yaw is added to the resting one; pitch is the
+  // angle to look down from, or null for the resting one; zoom multiplies the distance.
+  // paper: the cards keep the facing they had, so they go thin, show as lines from above, and flip back at the end.
+  const PANS = {
+    overhead: { paper: true, keys: [
+      { t: 0, yaw: 0, pitch: null, zoom: 1 },
+      { t: 1.4, yaw: 75, pitch: 22, zoom: 1 },
+      { t: 3.0, yaw: 95, pitch: 84, zoom: 1 },
+      { t: 4.3, yaw: 95, pitch: 84, zoom: 1 },
+      { t: 5.8, yaw: 0, pitch: null, zoom: 1 },
+    ] },
+    // Half a turn puts the enemies in front, like "Swap sides"
+    enemySide: { paper: false, keys: [
+      { t: 0, yaw: 0, pitch: null, zoom: 1 },
+      { t: 2.4, yaw: 180, pitch: null, zoom: 1 },
+      { t: 4.4, yaw: 180, pitch: null, zoom: 0.9 },
+      { t: 6.8, yaw: 360, pitch: null, zoom: 1 },
+    ] },
+    circle: { paper: false, keys: [
+      { t: 0, yaw: 0, pitch: null, zoom: 1 },
+      { t: 9, yaw: 360, pitch: null, zoom: 1 },
+    ] },
+    low: { paper: false, keys: [
+      { t: 0, yaw: 0, pitch: null, zoom: 1 },
+      { t: 1.8, yaw: -35, pitch: 7, zoom: 0.8 },
+      { t: 4.6, yaw: 35, pitch: 7, zoom: 0.8 },
+      { t: 6.4, yaw: 0, pitch: null, zoom: 1 },
+    ] },
+  };
+  const PAN_NAMES = Object.keys(PANS);
+  let panChoice = 'shuffle';
+  const idle = {
+    playing: false, releasing: false, t: 0, release: 1, base: null, pan: null, lastName: null, lastInput: 0, last: 0,
+  };
+
+  // The gag is only funny while it's a surprise
+  const GAG_CHANCE = 1 / 8;
+  const pickPan = () => {
+    if (panChoice !== 'shuffle') return panChoice;
+    if (idle.lastName !== 'overhead' && Math.random() < GAG_CHANCE) return 'overhead';
+    const others = PAN_NAMES.filter((name) => name !== 'overhead' && name !== idle.lastName);
+    return others[Math.floor(Math.random() * others.length)];
+  };
+
+  const toRest = () => {
+    cam.yaw = idle.base.yaw;
+    cam.pitch = idle.base.pitch;
+    cam.distance = idle.base.distance;
+  };
+
+  const syncArena = () => {
+    $('arena-size-val').textContent = `${arena.radius} units`;
+    const reach = Math.hypot(cam.pos.x - TARGET.x, cam.pos.z - TARGET.z);
+    $('arena-readout').textContent = reach < arena.radius
+      ? `The camera sits inside the arena, ${(arena.radius - reach).toFixed(1)} units from its edge.`
+      : 'The camera sits outside the arena, so scenery can block the view.';
+  };
+
+  // Starts high, where the clearing reads best, and turns down into the resting view as the world slides out
+  const OPEN_VIEW = { yaw: -70, pitch: 58, zoom: 1.2 };
+  const openingFrame = (ts) => {
+    if (!opening.playing) return;
+    opening.t += opening.last ? Math.min(0.1, (ts - opening.last) / 1000) : 0;
+    opening.last = ts;
+    if (opening.t >= OPEN_SECONDS) {
+      finishOpening();
+      return;
+    }
+    const k = ease(opening.t / OPEN_SECONDS);
+    cam.yaw = opening.base.yaw + lerp(OPEN_VIEW.yaw, 0, k);
+    cam.pitch = lerp(OPEN_VIEW.pitch, opening.base.pitch, k);
+    cam.distance = opening.base.distance * lerp(OPEN_VIEW.zoom, 1, k);
+    relayout();
+    requestAnimationFrame(openingFrame);
+  };
+  const finishOpening = () => {
+    if (!opening.playing) return;
+    opening.playing = false;
+    cam.yaw = opening.base.yaw;
+    cam.pitch = opening.base.pitch;
+    cam.distance = opening.base.distance;
+    idle.lastInput = performance.now();
+    relayout();
+    placeMenu(true);
+  };
+  const startOpening = () => {
+    setRunning(false);
+    arenaClosed.checked = false;
+    if (state.reduced) {
+      relayout();
+      placeMenu(true);
+      return;
+    }
+    opening.playing = true;
+    opening.t = 0;
+    opening.last = 0;
+    opening.base = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance };
+    requestAnimationFrame(openingFrame);
+  };
+  $('open-play').addEventListener('click', startOpening);
+  $('spot').addEventListener('change', (e) => { arena.spot = e.target.value; buildScenery(); relayout(); });
+  $('arena-size').addEventListener('input', (e) => { arena.radius = Number(e.target.value); buildScenery(); relayout(); });
+  arenaClosed.addEventListener('change', () => { relayout(); placeMenu(true); });
 
   const finishRelease = () => {
     idle.releasing = false;
@@ -1627,22 +1852,25 @@ footer { color: var(--muted); font-size: 0.85rem; }
     idle.last = ts;
     if (idle.playing) {
       idle.t += dt;
-      const end = IDLE_KEYS[IDLE_KEYS.length - 1];
+      const { keys, paper } = idle.pan;
+      const end = keys[keys.length - 1];
       let i = 0;
-      while (i < IDLE_KEYS.length - 2 && idle.t > IDLE_KEYS[i + 1].t) i += 1;
-      const a = IDLE_KEYS[i];
-      const b = IDLE_KEYS[i + 1];
+      while (i < keys.length - 2 && idle.t > keys[i + 1].t) i += 1;
+      const a = keys[i];
+      const b = keys[i + 1];
+      const restPitch = idle.base.pitch;
       const k = ease(Math.min(1, Math.max(0, (idle.t - a.t) / (b.t - a.t))));
       cam.yaw = idle.base.yaw + a.yaw + (b.yaw - a.yaw) * k;
-      const top = a.top + (b.top - a.top) * k;
-      cam.pitch = idle.base.pitch + (TOP_PITCH - idle.base.pitch) * top;
+      cam.pitch = lerp(a.pitch === null ? restPitch : a.pitch, b.pitch === null ? restPitch : b.pitch, k);
+      cam.distance = idle.base.distance * lerp(a.zoom, b.zoom, k);
       if (idle.t >= end.t) {
-        // Back where it started; now the cards flip round to face the camera again
-        cam.yaw = idle.base.yaw;
-        cam.pitch = idle.base.pitch;
+        toRest();
         idle.playing = false;
-        idle.releasing = true;
-        idle.release = 0;
+        // After a paper pan the cards still have to flip round to face the camera again
+        idle.releasing = paper;
+        idle.release = paper ? 0 : 1;
+        // The next auto pan waits its full time again, or they'd play back to back
+        idle.lastInput = performance.now();
       }
     } else {
       idle.release = Math.min(1, idle.release + dt / RELEASE_SECONDS);
@@ -1653,36 +1881,38 @@ footer { color: var(--muted); font-size: 0.85rem; }
   };
 
   const startIdle = () => {
-    if (state.reduced || idle.playing) return;
+    if (state.reduced || idle.playing || opening.playing) return;
     idle.playing = true;
     idle.releasing = false;
     idle.t = 0;
     idle.last = 0;
-    idle.release = 0;
-    idle.base = { yaw: cam.yaw, pitch: cam.pitch };
-    for (let i = 0; i < props.length; i += 1) props[i].frozen = liveFacing(props[i]);
+    idle.base = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance };
+    const name = pickPan();
+    idle.lastName = name;
+    idle.pan = PANS[name];
+    idle.release = idle.pan.paper ? 0 : 1;
+    if (idle.pan.paper) for (let i = 0; i < props.length; i += 1) props[i].frozen = liveFacing(props[i]);
     requestAnimationFrame(idleFrame);
   };
 
   // Input cuts it short: the camera snaps back and the cards face you at once
   const cancelIdle = () => {
     if (!idle.playing && !idle.releasing) return;
-    if (idle.base) {
-      cam.yaw = idle.base.yaw;
-      cam.pitch = idle.base.pitch;
-    }
+    toRest();
     idle.playing = false;
-    finishRelease();
+    if (idle.pan.paper) finishRelease();
     relayout();
   };
 
   const noteInput = () => {
     idle.lastInput = performance.now();
     cancelIdle();
+    finishOpening();
   };
   ['pointerdown', 'keydown', 'wheel'].forEach((type) => document.addEventListener(type, noteInput, true));
   idle.lastInput = performance.now();
   $('idle-play').addEventListener('click', startIdle);
+  segment('pan', (v) => { panChoice = v; startIdle(); });
   // Waiting on the player: a menu is open, the fight isn't running, and nothing has been pressed for a while
   setInterval(() => {
     if (!$('idle-auto').checked || idle.playing || idle.releasing || state.running || cmd.hidden) return;
@@ -1690,7 +1920,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
   }, 500);
 
   showCovered.addEventListener('change', markCovered);
-  showSafe.addEventListener('change', markCovered);
+  showSafe.addEventListener('change', () => { markCovered(); drawGround(); });
 
   // ---------- Ramp strips ----------
   const rampColor = $('ramp-color');
