@@ -367,6 +367,11 @@ footer { color: var(--muted); font-size: 0.85rem; }
 .safe-label { position: absolute; top: 4px; left: 8px; font-family: var(--font-num); font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000; }
 .rail-note { margin: 0; font-size: 0.85rem; color: var(--muted); }
 
+/* The battle start closes over everything, the HUD included */
+.wipe { position: absolute; inset: 0; width: 960px; height: 540px; z-index: 5; pointer-events: none; }
+/* Before the fight there's no HUD. Kept in the layout, because the camera is centered from its size */
+.stage.exploring .panel, .stage.exploring .banner, .stage.exploring .safe { visibility: hidden; }
+
 .cvd-target { transition: filter 0s; }
 [hidden] { display: none !important; }
 </style>
@@ -406,6 +411,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
         <div class="cmd-item">Defend</div>
         <div class="cmd-item">Run</div>
       </div>
+      <canvas class="wipe" id="wipe" width="1920" height="1080" aria-hidden="true"></canvas>
     </div>
     </div>
 
@@ -456,6 +462,25 @@ footer { color: var(--muted); font-size: 0.85rem; }
           <input type="range" id="yaw" min="-180" max="180" step="1">
         </div>
         <label class="check"><input type="checkbox" id="freeze"> Freeze billboards (stop facing the camera)</label>
+      </div>
+
+      <div class="group">
+        <h2>Battle start</h2>
+        <div class="btns">
+          <button class="btn primary" id="wipe-play" type="button">Play battle start</button>
+        </div>
+        <div class="seg" id="wipe-style" role="group" aria-label="How the screen goes black">
+          <button type="button" data-v="one" aria-pressed="false">One spiral</button>
+          <button type="button" data-v="arms" aria-pressed="true">Four arms</button>
+          <button type="button" data-v="square" aria-pressed="false">Square spiral</button>
+          <button type="button" data-v="angular" aria-pressed="false">Angular arms</button>
+          <button type="button" data-v="fade" aria-pressed="false">Plain fade</button>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="wipe-seconds">Time to black</label><span class="val" id="wipe-seconds-val"></span></div>
+          <input type="range" id="wipe-seconds" min="0.8" max="3" step="0.1" value="2">
+        </div>
+        <p class="rail-note">Picking one plays it: the enemy in first person, to black, the camera cut, then the arena opening. The start sound is about 2 seconds long. Any click or key skips to the end. Reduced motion always gets the plain fade.</p>
       </div>
 
       <div class="group">
@@ -599,6 +624,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
       <li><b>Numbers over the fill edge.</b> Drag HP slowly through the middle. The digits change ink where the fill ends; check they stay readable at every value.</li>
       <li><b>Backdrops and color vision.</b> Snow is the hardest case for the panel edge. Deuteranopia is the hardest for the ramp.</li>
       <li><b>The status row.</b> It's always there, even empty. Is the extra height worth a layout that never jumps?</li>
+      <li><b>The battle start.</b> Play each look a few times. Which one says "fight" the fastest, and which would you still like on the tenth fight of the day? Curved or angular? Can you ever see the camera cut? Then drag "Time to black" down until it feels rushed.</li>
       <li><b>The arena opening.</b> Play it from each spot. Is it clear that the world moved out of your way? Is it too slow for the tenth fight of the day? Then shrink "Arena size" until a pan feels cramped: that's the smallest it can be.</li>
       <li><b>The camera on attacks.</b> Run a fight on Small, then Lively. Does the move help you see who hit whom, or is it just movement? Watch for a whole minute, not one attack. Enemies also attack while you choose: the camera should hold still for those.</li>
       <li><b>Straight or diagonal rows.</b> The resting view is diagonal, 30° down and 9 away. Compare it with "Engine today" and straight rows, where a party of one stands right in front of the middle enemy.</li>
@@ -1221,9 +1247,13 @@ footer { color: var(--muted); font-size: 0.85rem; }
     return { x, z, up: { x: ux / m, y: uy / m, z: uz / m } };
   };
 
+  // The enemy you walked up to: the only one there before the fight
+  const isMetFoe = (p) => p.kind === 'enemy' && p.index === 1;
+
   // Projects a character's card (standing on its feet) and its blob shadow onto the screen
   const place = (p) => {
-    const size = SIZE[p.kind] * popOf(p.pos);
+    const shown = exploring() ? Number(isMetFoe(p)) : popOf(p.pos);
+    const size = SIZE[p.kind] * shown;
     const face = facingOf(p);
     // The card's right, as seen from the side it faces
     const rx = -face.z;
@@ -1281,6 +1311,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
     * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
   const hudRects = () => {
+    if (exploring()) return [];
     const out = [elRect(panel)];
     if (!cmd.hidden) out.push(elRect(cmd));
     if (!banner.hidden) out.push(elRect(banner));
@@ -1316,7 +1347,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
   // force: pick again from scratch. Otherwise the menu stays put unless it now covers the actor.
   const placeMenu = (force) => {
     const m = state.acting >= 0 && state.acting < state.size ? state.party[state.acting] : null;
-    cmd.hidden = !(m && m.hp > 0) || opening.playing || arenaClosed.checked
+    cmd.hidden = !(m && m.hp > 0) || opening.playing || exploring() || arenaClosed.checked
       || (state.running && !state.choosing);
     if (cmd.hidden) {
       slot = null;
@@ -1471,7 +1502,17 @@ footer { color: var(--muted); font-size: 0.85rem; }
     cam.u = { x: sb * s, y: c, z: cb * s };
     cam.pos = { x: TARGET.x + shot.x - distance * c * sb, y: TARGET.y + distance * s, z: TARGET.z + shot.z - distance * c * cb };
     // Off-center projection: the view's center sits in the middle of the open field, not the middle of the screen
-    cam.cy = cam.center ? (banner.offsetHeight + panel.offsetTop) / 2 : SCREEN_H / 2;
+    cam.cx = SCREEN_W / 2;
+    cam.cy = cam.center && !exploring() ? (banner.offsetHeight + panel.offsetTop) / 2 : SCREEN_H / 2;
+    if (exploring()) centerOnFoe();
+  };
+  // Slides the picture so the spirals close on the enemy
+  const centerOnFoe = () => {
+    const foe = props.find(isMetFoe);
+    const at = foe && project(foe.pos.x, SIZE.enemy / 2, foe.pos.z);
+    if (!at) return;
+    cam.cx += SCREEN_W / 2 - at.x;
+    cam.cy += SCREEN_H / 2 - at.y;
   };
 
   const toView = (x, y, z) => {
@@ -1519,6 +1560,104 @@ footer { color: var(--muted); font-size: 0.85rem; }
     snow: { skyTop: '#c4d6e7', skyLow: '#f4f8fb', ground: '#f1f4f7', grid: '#dde4ea', area: 'rgba(60,90,130,0.07)', areaLine: 'rgba(60,90,130,0.5)', rock: [176, 186, 200] },
   };
 
+  // ---------- The battle start: the screen closes to black, and the camera cuts where nobody can see it ----------
+  // Each look only ever adds black, so a spot goes dark once and stays dark: no flashing.
+  // width is an arm's thickness in screen units. corner is the angle between bends: small is a curve, 60 is angular
+  const WIPES = {
+    one: { arms: 1, width: 140, corner: 4 },
+    arms: { arms: 4, width: 80, corner: 4 },
+    angular: { arms: 3, width: 90, corner: 60 },
+    square: { cell: 60 },
+    fade: {},
+  };
+  const BLACK_SECONDS = 0.2;
+  // Where you stood when the fight started, close to first person
+  const WORLD_VIEW = { yaw: 20, pitch: 12, distance: 5 };
+  // stage: off, closing, black, or revealing
+  const wipe = { stage: 'off', style: 'arms', seconds: 2, t: 0, last: 0, base: null };
+  const exploring = () => wipe.stage === 'closing' || wipe.stage === 'black';
+  const wipeCtx = $('wipe').getContext('2d');
+
+  // Thin at the tip and full width behind it, so you see the whole spiral before it closes up.
+  // along: 0 where the arm starts, 1 at its end. TAPER is how much of its length is still filling out
+  const TAPER = 0.9;
+  const thickness = (k, along) => clamp01((k * (1 + TAPER) - along) / TAPER);
+
+  // Arms that wind in from past the corners to the middle, side by side, so at full width they cover everything
+  const drawArms = ({ arms, width, corner }, k) => {
+    const turn = Math.PI * 2;
+    const bend = (corner * Math.PI) / 180;
+    const perTurn = arms * width;
+    // Bends cut inside the curve, so an angular arm starts farther out to still begin off screen
+    const start = (Math.hypot(SCREEN_W, SCREEN_H) / 2 + width / 2) / Math.cos(bend / 2);
+    const outer = Math.ceil(((start + width) / perTurn) * turn / bend) * bend;
+    // A little past the middle, so the ends close over it
+    const inner = -Math.ceil(turn / arms / bend) * bend;
+    const steps = Math.round((outer - inner) / bend);
+    wipeCtx.fillStyle = '#000';
+    for (let arm = 0; arm < arms; arm += 1) {
+      const offset = (arm / arms) * turn;
+      // Out along one edge, back along the other
+      const edges = [[], []];
+      for (let i = 0; i <= steps; i += 1) {
+        const angle = outer - i * bend;
+        const radius = (angle / turn) * perTurn;
+        const half = (thickness(k, clamp01(1 - radius / start)) * (width + 2)) / 2;
+        [radius + half, radius - half].forEach((r, side) => {
+          const at = Math.max(0, r);
+          edges[side].push([SCREEN_W / 2 + Math.cos(angle + offset) * at, SCREEN_H / 2 + Math.sin(angle + offset) * at]);
+        });
+      }
+      wipeCtx.beginPath();
+      edges[0].concat(edges[1].reverse()).forEach(([x, y]) => wipeCtx.lineTo(x, y));
+      wipeCtx.fill();
+    }
+  };
+
+  // A single line winding round the edge and inward, in a grid of square cells
+  const squarePath = (cell) => {
+    let x0 = 0; let y0 = 0;
+    let x1 = SCREEN_W / cell - 1; let y1 = SCREEN_H / cell - 1;
+    const at = (x, y) => ({ x: (x + 0.5) * cell, y: (y + 0.5) * cell });
+    const points = [{ x: -cell / 2, y: cell / 2 }];
+    while (x0 <= x1 && y0 <= y1) {
+      points.push(at(x1, y0));
+      if (y1 > y0) points.push(at(x1, y1));
+      if (y1 > y0 && x1 > x0) points.push(at(x0, y1));
+      x0 += 1; y0 += 1; x1 -= 1; y1 -= 1;
+      if (x0 <= x1 && y0 <= y1) points.push(at(x0 - 1, y0));
+    }
+    return points;
+  };
+  // The same line as closely spaced points, so it can be drawn as squares that grow
+  const SQUARE = squarePath(WIPES.square.cell).flatMap((p, i, path) => {
+    const next = path[i + 1];
+    if (!next) return [p];
+    const n = Math.round(Math.hypot(next.x - p.x, next.y - p.y) / 2);
+    return Array.from({ length: n }, (_, j) => ({ x: lerp(p.x, next.x, j / n), y: lerp(p.y, next.y, j / n) }));
+  });
+  const drawSquare = (k) => {
+    wipeCtx.fillStyle = '#000';
+    SQUARE.forEach((p, i) => {
+      const size = thickness(k, i / (SQUARE.length - 1)) * (WIPES.square.cell + 1);
+      if (size > 0) wipeCtx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
+    });
+  };
+
+  // k: 0 is clear, 1 is black
+  const drawWipe = (style, k) => {
+    wipeCtx.setTransform(2, 0, 0, 2, 0, 0);
+    wipeCtx.clearRect(0, 0, SCREEN_W, SCREEN_H);
+    if (k <= 0) return;
+    if (k >= 1 || style === 'fade') {
+      wipeCtx.fillStyle = `rgba(0, 0, 0, ${Math.min(1, k)})`;
+      wipeCtx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+      return;
+    }
+    if (style === 'square') drawSquare(k);
+    else drawArms(WIPES[style], k);
+  };
+
   // ---------- The arena: a round clearing that grows from the middle of the fight and pushes the world out ----------
   // It's for show. Each piece keeps its real spot and is only drawn farther out.
   const FAR = [
@@ -1551,6 +1690,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
 
   // How open it is: 0 is the untouched world, 1 the full arena
   const openness = () => {
+    if (exploring()) return 0;
     if (opening.playing) {
       const t = Math.min(1, Math.max(0, (opening.t - HOLD_SECONDS) / (OPEN_SECONDS - HOLD_SECONDS)));
       return 1 - (1 - t) ** 3;
@@ -1755,7 +1895,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
     // A pan sweeps characters past the menu, which shouldn't hop out of their way
     if (idle.playing) markCovered();
     else placeMenu(false);
-    if (!idle.playing && !opening.playing) syncArena();
+    if (!idle.playing && !opening.playing && !exploring()) syncArena();
   };
 
   const pitchIn = $('pitch');
@@ -1909,6 +2049,61 @@ footer { color: var(--muted); font-size: 0.85rem; }
     requestAnimationFrame(openingFrame);
   };
   $('open-play').addEventListener('click', startOpening);
+
+  // Back to the battle's own camera. The caller is either behind black or skipping to the end
+  const leaveWorldView = (next) => {
+    wipe.stage = next;
+    wipe.t = 0;
+    stage.classList.remove('exploring');
+    Object.assign(cam, wipe.base);
+  };
+  const wipeFrame = (ts) => {
+    if (wipe.stage === 'off') return;
+    wipe.t += wipe.last ? Math.min(0.1, (ts - wipe.last) / 1000) : 0;
+    wipe.last = ts;
+    if (wipe.stage === 'closing') {
+      const k = wipe.t / wipe.seconds;
+      drawWipe(state.reduced ? 'fade' : wipe.style, k);
+      if (k >= 1) { wipe.stage = 'black'; wipe.t = 0; }
+    } else if (wipe.stage === 'black') {
+      if (wipe.t >= BLACK_SECONDS) {
+        leaveWorldView('revealing');
+        startOpening();
+      }
+    } else {
+      // Gone by the time the arena starts to open
+      drawWipe('fade', 1 - wipe.t / HOLD_SECONDS);
+      if (wipe.t >= HOLD_SECONDS) wipe.stage = 'off';
+    }
+    requestAnimationFrame(wipeFrame);
+  };
+  const finishWipe = () => {
+    if (wipe.stage === 'off') return;
+    if (exploring()) leaveWorldView('off');
+    wipe.stage = 'off';
+    drawWipe('fade', 0);
+    relayout();
+    placeMenu(true);
+  };
+  const startWipe = () => {
+    finishWipe();
+    setRunning(false);
+    resetShot();
+    arenaClosed.checked = false;
+    wipe.stage = 'closing';
+    wipe.t = 0;
+    wipe.last = 0;
+    wipe.base = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance };
+    Object.assign(cam, WORLD_VIEW);
+    stage.classList.add('exploring');
+    relayout();
+    requestAnimationFrame(wipeFrame);
+  };
+  const syncWipe = () => { $('wipe-seconds-val').textContent = `${wipe.seconds.toFixed(1)} s`; };
+  $('wipe-play').addEventListener('click', startWipe);
+  segment('wipe-style', (v) => { wipe.style = v; startWipe(); });
+  $('wipe-seconds').addEventListener('input', (e) => { wipe.seconds = Number(e.target.value); syncWipe(); });
+  syncWipe();
   $('spot').addEventListener('change', (e) => { arena.spot = e.target.value; buildScenery(); relayout(); });
   $('arena-size').addEventListener('input', (e) => { arena.radius = Number(e.target.value); buildScenery(); relayout(); });
   arenaClosed.addEventListener('change', () => { relayout(); placeMenu(true); });
@@ -1955,7 +2150,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
   };
 
   const startIdle = () => {
-    if (state.reduced || idle.playing || opening.playing) return;
+    if (state.reduced || idle.playing || opening.playing || exploring()) return;
     idle.playing = true;
     idle.releasing = false;
     idle.t = 0;
@@ -1981,6 +2176,7 @@ footer { color: var(--muted); font-size: 0.85rem; }
   const noteInput = () => {
     idle.lastInput = performance.now();
     cancelIdle();
+    finishWipe();
     finishOpening();
   };
   ['pointerdown', 'keydown', 'wheel'].forEach((type) => document.addEventListener(type, noteInput, true));
