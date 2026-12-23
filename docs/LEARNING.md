@@ -118,6 +118,9 @@ Everything you do, mindfully, builds pattern recognition. Read, ask questions, g
 9. **What would I skip if I had half the time** ⏭️? Half of the sound build-out would be chopped up, we wouldn't focus on 3D gameplay at all, and would solely focus on the 2D section. That alone would speed up development time tremendously.
 
 10. **What will I do differently in 0.5.0** 🦄? Having [prototypes](prototypes/) being the gameplay testing scenarios for PM work is better than building the game out, and that's been a massive ramp-up in productivity alone. I think I would LIKE the architecture to be solid AF, but that's subjective to a large degree. Keeping the gameloop from being a [god object](architecture.md#avoid-god-objects) is the biggest concern, then breaking down the [WebGL code](rendering.md#webgl-implementation) for our upcoming C++ transition. Claude is now going to be writing seam additions.
+   - Moratoriums per major feature set are now required to slow down, review, ask questions, write down what was learned, and grasp the mechanics clearly vs just understanding the design.
+
+   - With moratoriums come a checklist of every major feature in both design and mechanics to review. We'll review what we've done, conceptually, in-documentation and in-code. We'll update documentation as needed. The checklist will remain, but the knowledge will change just as the architecture has.
 
 11. **Held keys** ⌨️: There's logic built to prevent keypresses from hanging forever. The browser was resending keypresses, so one press kept acting. **The [game loop](architecture.md#game-loop-fixed-step) will hold a pending keypress until the next tick.**
 
